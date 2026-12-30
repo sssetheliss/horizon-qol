@@ -1,0 +1,266 @@
+//! Mod configuration registered with Horizon's Settings UI (`Options > Mods`).
+//!
+//! Because `setting_bool` / `setting_choice` / `setting_f64` are client-only on `Host`,
+//! this server-side mod reads raw stored values via `Host::setting(MOD_ID, key)` and parses
+//! them safely with fallback to defaults.
+
+use mod_api::{BuiltSettingSpec, Registrar, ServerHost, SettingSpecBuilder};
+
+/// Mod identifier matching `horizon-mod.toml`.
+pub const MOD_ID: &str = "horizon_qol";
+
+pub const KEY_TREE_FELLING_ENABLED: &str = "tree_felling.enabled";
+pub const KEY_SNEAK_MODE: &str = "tree_felling.sneak_mode";
+pub const KEY_REQUIRE_AXE: &str = "tree_felling.require_axe";
+pub const KEY_REQUIRE_LEAVES: &str = "tree_felling.require_leaves";
+pub const KEY_MAX_LOGS: &str = "tree_felling.max_logs";
+pub const KEY_MERGE_DROPS: &str = "tree_felling.merge_drops";
+
+pub const KEY_LEAF_DECAY_ENABLED: &str = "leaf_decay.enabled";
+pub const KEY_DECAY_DELAY_TICKS: &str = "leaf_decay.delay_ticks";
+pub const KEY_DECAY_BLOCKS_PER_TICK: &str = "leaf_decay.blocks_per_tick";
+pub const KEY_DECAY_RADIUS: &str = "leaf_decay.radius";
+
+pub const SNEAK_MODE_OPTIONS: [&str; 3] = [
+    "horizon_qol.setting.tree_felling.sneak_mode.invert",
+    "horizon_qol.setting.tree_felling.sneak_mode.require",
+    "horizon_qol.setting.tree_felling.sneak_mode.always",
+];
+
+pub const DEFAULT_TREE_FELLING_ENABLED: bool = true;
+pub const DEFAULT_SNEAK_MODE: SneakMode = SneakMode::Invert;
+pub const DEFAULT_REQUIRE_AXE: bool = true;
+pub const DEFAULT_REQUIRE_LEAVES: bool = true;
+pub const DEFAULT_MAX_LOGS: f64 = 128.0;
+pub const DEFAULT_MERGE_DROPS: bool = true;
+
+pub const DEFAULT_LEAF_DECAY_ENABLED: bool = true;
+pub const DEFAULT_DECAY_DELAY_TICKS: f64 = 10.0;
+pub const DEFAULT_DECAY_BLOCKS_PER_TICK: f64 = 6.0;
+pub const DEFAULT_DECAY_RADIUS: f64 = 7.0;
+
+/// Controls how Sneak interacts with tree felling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SneakMode {
+    /// Fell trees normally; hold Sneak to chop a single log.
+    Invert = 0,
+    /// Chop single logs normally; hold Sneak to fell the whole tree.
+    Require = 1,
+    /// Always fell trees regardless of Sneak state.
+    Always = 2,
+}
+
+impl SneakMode {
+    pub fn from_index(index: usize) -> Option<Self> {
+        match index {
+            0 => Some(Self::Invert),
+            1 => Some(Self::Require),
+            2 => Some(Self::Always),
+            _ => None,
+        }
+    }
+
+    pub fn parse_stored(raw: &str) -> Option<Self> {
+        let trimmed = raw.trim();
+        if let Ok(index) = trimmed.parse::<usize>() {
+            return Self::from_index(index);
+        }
+        match trimmed {
+            "invert" | "horizon_qol.setting.tree_felling.sneak_mode.invert" => Some(Self::Invert),
+            "require" | "horizon_qol.setting.tree_felling.sneak_mode.require" => {
+                Some(Self::Require)
+            }
+            "always" | "horizon_qol.setting.tree_felling.sneak_mode.always" => Some(Self::Always),
+            _ => None,
+        }
+    }
+}
+
+/// Snapshot of runtime settings read from the host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RuntimeSettings {
+    pub tree_felling_enabled: bool,
+    pub sneak_mode: SneakMode,
+    pub require_axe: bool,
+    pub require_leaves: bool,
+    pub max_logs: usize,
+    pub merge_drops: bool,
+    pub fast_leaf_decay_enabled: bool,
+    pub decay_delay_ticks: i64,
+    pub decay_blocks_per_tick: usize,
+    pub decay_radius: i32,
+}
+
+impl Default for RuntimeSettings {
+    fn default() -> Self {
+        Self {
+            tree_felling_enabled: DEFAULT_TREE_FELLING_ENABLED,
+            sneak_mode: DEFAULT_SNEAK_MODE,
+            require_axe: DEFAULT_REQUIRE_AXE,
+            require_leaves: DEFAULT_REQUIRE_LEAVES,
+            max_logs: DEFAULT_MAX_LOGS as usize,
+            merge_drops: DEFAULT_MERGE_DROPS,
+            fast_leaf_decay_enabled: DEFAULT_LEAF_DECAY_ENABLED,
+            decay_delay_ticks: DEFAULT_DECAY_DELAY_TICKS as i64,
+            decay_blocks_per_tick: DEFAULT_DECAY_BLOCKS_PER_TICK as usize,
+            decay_radius: DEFAULT_DECAY_RADIUS as i32,
+        }
+    }
+}
+
+impl RuntimeSettings {
+    /// Reads all mod settings from `host`, falling back to defaults for missing or invalid values.
+    pub fn read(host: &dyn ServerHost) -> Self {
+        Self {
+            tree_felling_enabled: read_bool(
+                host,
+                KEY_TREE_FELLING_ENABLED,
+                DEFAULT_TREE_FELLING_ENABLED,
+            ),
+            sneak_mode: host
+                .setting(MOD_ID, KEY_SNEAK_MODE)
+                .and_then(|raw| SneakMode::parse_stored(&raw))
+                .unwrap_or(DEFAULT_SNEAK_MODE),
+            require_axe: read_bool(host, KEY_REQUIRE_AXE, DEFAULT_REQUIRE_AXE),
+            require_leaves: read_bool(host, KEY_REQUIRE_LEAVES, DEFAULT_REQUIRE_LEAVES),
+            max_logs: read_f64_clamped(host, KEY_MAX_LOGS, 8.0, 256.0, DEFAULT_MAX_LOGS).round()
+                as usize,
+            merge_drops: read_bool(host, KEY_MERGE_DROPS, DEFAULT_MERGE_DROPS),
+            fast_leaf_decay_enabled: read_bool(
+                host,
+                KEY_LEAF_DECAY_ENABLED,
+                DEFAULT_LEAF_DECAY_ENABLED,
+            ),
+            decay_delay_ticks: read_f64_clamped(
+                host,
+                KEY_DECAY_DELAY_TICKS,
+                2.0,
+                40.0,
+                DEFAULT_DECAY_DELAY_TICKS,
+            )
+            .round() as i64,
+            decay_blocks_per_tick: read_f64_clamped(
+                host,
+                KEY_DECAY_BLOCKS_PER_TICK,
+                1.0,
+                32.0,
+                DEFAULT_DECAY_BLOCKS_PER_TICK,
+            )
+            .round() as usize,
+            decay_radius: read_f64_clamped(host, KEY_DECAY_RADIUS, 3.0, 12.0, DEFAULT_DECAY_RADIUS)
+                .round() as i32,
+        }
+    }
+}
+
+fn read_bool(host: &dyn ServerHost, key: &str, default: bool) -> bool {
+    host.setting(MOD_ID, key)
+        .and_then(|raw| match raw.trim() {
+            "true" | "1" => Some(true),
+            "false" | "0" => Some(false),
+            _ => None,
+        })
+        .unwrap_or(default)
+}
+
+fn read_f64_clamped(host: &dyn ServerHost, key: &str, min: f64, max: f64, default: f64) -> f64 {
+    host.setting(MOD_ID, key)
+        .and_then(|raw| raw.trim().parse::<f64>().ok())
+        .filter(|value| value.is_finite() && *value >= min && *value <= max)
+        .unwrap_or(default)
+}
+
+/// Builds every setting spec exposed in Horizon's mod settings screen.
+pub fn build_setting_specs() -> Vec<BuiltSettingSpec> {
+    let mut builder = SettingSpecBuilder::new(MOD_ID);
+    builder.group("tree_felling", |group| {
+        group.toggle("enabled", DEFAULT_TREE_FELLING_ENABLED);
+        group.choice(
+            "sneak_mode",
+            SNEAK_MODE_OPTIONS,
+            DEFAULT_SNEAK_MODE as usize,
+        );
+        group.toggle("require_axe", DEFAULT_REQUIRE_AXE);
+        group.toggle("require_leaves", DEFAULT_REQUIRE_LEAVES);
+        group.range("max_logs", 8.0, 256.0, 8.0, DEFAULT_MAX_LOGS);
+        group.toggle("merge_drops", DEFAULT_MERGE_DROPS);
+    });
+    builder.group("leaf_decay", |group| {
+        group.toggle("enabled", DEFAULT_LEAF_DECAY_ENABLED);
+        group.range("delay_ticks", 2.0, 40.0, 2.0, DEFAULT_DECAY_DELAY_TICKS);
+        group.range(
+            "blocks_per_tick",
+            1.0,
+            32.0,
+            1.0,
+            DEFAULT_DECAY_BLOCKS_PER_TICK,
+        );
+        group.range("radius", 3.0, 12.0, 1.0, DEFAULT_DECAY_RADIUS);
+    });
+    builder.build()
+}
+
+/// Registers all mod settings with Horizon's `Registrar`.
+///
+/// Errors are skipped and never panic so the rest of the mod still loads.
+pub fn register_settings(registrar: &mut dyn Registrar) {
+    for built in build_setting_specs() {
+        let key = built.spec.key.clone();
+        if let Err(error) = registrar.register_setting(built.spec) {
+            eprintln!("{MOD_ID}: setting `{key}` not registered: {error}");
+            continue;
+        }
+        if let Some(category) = built.category
+            && let Err(error) = registrar.categorize_setting(&key, &category)
+        {
+            eprintln!("{MOD_ID}: setting `{key}` not categorized: {error}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_setting_specs_are_valid() {
+        let specs = build_setting_specs();
+        assert_eq!(specs.len(), 10);
+        for built in specs {
+            built
+                .spec
+                .check()
+                .unwrap_or_else(|e| panic!("invalid setting `{}`: {e:?}", built.spec.key));
+        }
+    }
+
+    #[test]
+    fn parses_sneak_mode_variants() {
+        assert_eq!(SneakMode::parse_stored("0"), Some(SneakMode::Invert));
+        assert_eq!(SneakMode::parse_stored("1"), Some(SneakMode::Require));
+        assert_eq!(SneakMode::parse_stored("2"), Some(SneakMode::Always));
+        assert_eq!(SneakMode::parse_stored("invert"), Some(SneakMode::Invert));
+        assert_eq!(SneakMode::parse_stored("require"), Some(SneakMode::Require));
+        assert_eq!(SneakMode::parse_stored("always"), Some(SneakMode::Always));
+        assert_eq!(
+            SneakMode::parse_stored("horizon_qol.setting.tree_felling.sneak_mode.require"),
+            Some(SneakMode::Require)
+        );
+        assert_eq!(SneakMode::parse_stored("invalid"), None);
+    }
+
+    #[test]
+    fn default_runtime_settings_match_specs() {
+        let defaults = RuntimeSettings::default();
+        assert!(defaults.tree_felling_enabled);
+        assert_eq!(defaults.sneak_mode, SneakMode::Invert);
+        assert!(defaults.require_axe);
+        assert!(defaults.require_leaves);
+        assert_eq!(defaults.max_logs, 128);
+        assert!(defaults.merge_drops);
+        assert!(defaults.fast_leaf_decay_enabled);
+        assert_eq!(defaults.decay_delay_ticks, 10);
+        assert_eq!(defaults.decay_blocks_per_tick, 6);
+        assert_eq!(defaults.decay_radius, 7);
+    }
+}

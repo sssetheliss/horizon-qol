@@ -1,0 +1,12 @@
+[package]
+name = "mod-horizon-qol"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Native Quality-of-Life mod for Horizon: tree felling paired with fast leaf decay."
+
+[dependencies]
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
+
+[dev-dependencies]
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api", features = ["testing"] }

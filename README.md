@@ -1,0 +1,78 @@
+# Horizon QoL
+
+A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/horizon) built on `horizon-mod-api`.
+
+> **Pinned Horizon build:** `fbf1ec3`, Minecraft 26.4.1, 2026-12-29 ([SDK release](https://github.com/horizon-rust/horizon/releases/tag/sdk-fbf1ec3bd1fa6b7749fb4e9c66f58f94a2e6c5b6)).
+
+## Features (v0.1.0)
+
+- **Tree Felling**
+  - Breaks connected same-species logs/stems upward from the chopped block (`dy >= 0`, so buried roots and wooden floors are untouched).
+  - Supports all vanilla logs (oak, spruce, birch, jungle, acacia, dark oak, mangrove, cherry, pale oak) plus Nether crimson and warped stems.
+  - Uses `PlayerRef::destroy_block`, preserving vanilla tool durability, enchantments, loot tables, statistics, exhaustion, and spawn protection.
+  - Optional axe requirement (stops cleanly if your axe breaks mid-tree).
+  - Optional natural canopy check (matching non-persistent leaves or Nether wart blocks) so log cabins are not accidentally felled.
+  - Merges drops and XP at the chopped base block.
+  - Configurable sneak mode: hold Sneak to single-chop (default), hold Sneak to fell, or always fell.
+- **Fast Leaf Decay**
+  - Queues broken log positions (both from full tree felling and single-log chops).
+  - After a short configurable delay, flood-fills unsupported non-persistent leaves (`persistent = false`, `distance = 7`) within a configurable radius and per-tick budget.
+  - Preserves player-placed leaves and re-checks each leaf before breaking it.
+- **In-Game Settings**
+  - All options are registered under **Options > Mods > Horizon QoL > Config** with English translations in `assets/horizon_qol/lang/en_us.json`.
+
+## Development
+
+### Prerequisites
+
+1. [Rust](https://rustup.rs) (`cargo`) and `wasm32-unknown-unknown` target.
+2. Install `cargo-horizon-mod` from the pinned Horizon commit:
+
+```sh
+cargo install --locked --git https://github.com/horizon-rust/horizon --rev fbf1ec3bd1fa6b7749fb4e9c66f58f94a2e6c5b6 cargo-horizon-mod
+```
+
+### Build, test, and check
+
+```sh
+rustup target add wasm32-unknown-unknown
+
+# Fetch and verify the signed SDK into .horizon/sdk/
+cargo horizon-mod check
+
+# Lint and run unit tests
+cargo fmt -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+
+# Pack and verify target/horizon-mod/horizon_qol.hmod
+cargo horizon-mod build
+cargo horizon-mod check target/horizon-mod/horizon_qol.hmod
+```
+
+### Updating to a newer Horizon Nightly
+
+```sh
+python3 tools/update_pin.py            # current Nightly
+python3 tools/update_pin.py <commit>   # or a specific SDK commit
+python3 tools/update_pin.py --check    # verify pins match .horizon/sdk/sdk.json
+```
+
+## Testing in the Horizon Launcher
+
+From source:
+```sh
+horizon-launcher native-build . --instance "My Instance" --trust-native-code
+```
+
+Or add the GitHub repository URL via the launcher's **Add from source** option (with native code trust enabled).
+
+## Publishing to `horizon-mods`
+
+1. Run `cargo horizon-mod check target/horizon-mod/horizon_qol.hmod`.
+2. Attach `horizon_qol-<version>.hmod` to a GitHub Release on this repository.
+3. Open a pull request on [horizon-rust/horizon-mods](https://github.com/horizon-rust/horizon-mods) adding `mods/horizon_qol.toml` with the version, filename, and SHA-256 hash.
+
+## License
+
+[MIT](LICENSE)
