@@ -1,0 +1,189 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and publish (e.g. v0.1.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve release ref
+        id: ref
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$REF_NAME"
+          fi
+          case "$TAG" in
+            v[0-9]*) ;;
+            *)
+              echo "::error::Release tag must start with 'v' followed by a digit (got '$TAG')"
+              exit 1
+              ;;
+          esac
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: refs/tags/${{ steps.ref.outputs.tag }}
+
+      - name: Validate tag and read mod metadata
+        id: meta
+        env:
+          TAG: ${{ steps.ref.outputs.tag }}
+        run: |
+          python3 - <<'PY'
+          import os, sys, tomllib
+
+          tag = os.environ["TAG"]
+          expected = tag[1:]
+          mod = tomllib.load(open("horizon-mod.toml", "rb"))
+          cargo = tomllib.load(open("Cargo.toml", "rb"))
+          mod_ver = mod["version"]
+          cargo_ver = cargo["package"]["version"]
+          if mod_ver != expected or cargo_ver != expected:
+              print(
+                  f"::error::Tag {tag} does not match versions: "
+                  f"horizon-mod.toml={mod_ver}, Cargo.toml={cargo_ver}",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+          native = mod["native"]
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"tag={tag}\n")
+              out.write(f"version={mod_ver}\n")
+              out.write(f"horizon_rev={native['horizon']}\n")
+              out.write(f"mixins_rev={native['mixins']}\n")
+              out.write(f"game_ver={native['game']}\n")
+              out.write(f"mod_id={mod['id']}\n")
+          PY
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable, 2026-12
+        with:
+          components: rustfmt, clippy
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+
+      - name: Install cargo-horizon-mod for pinned Horizon commit
+        env:
+          HORIZON_REV: ${{ steps.meta.outputs.horizon_rev }}
+        run: |
+          cargo install --locked --git https://github.com/horizon-rust/horizon --rev "$HORIZON_REV" cargo-horizon-mod
+
+      - name: Fetch pinned SDK
+        run: |
+          cargo horizon-mod check
+          python3 tools/update_pin.py --check
+
+      - name: Format, clippy, and unit tests
+        run: |
+          cargo fmt -- --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+      - name: Build, check, and record exact-SDK proof
+        id: build
+        env:
+          MOD_ID: ${{ steps.meta.outputs.mod_id }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          HORIZON_REV: ${{ steps.meta.outputs.horizon_rev }}
+        run: |
+          set -euo pipefail
+          cargo horizon-mod build
+          ASSET="${MOD_ID}-${VERSION}.hmod"
+          cp "target/horizon-mod/${MOD_ID}.hmod" "$ASSET"
+          cargo horizon-mod check "$ASSET"
+          cargo horizon-mod fits "$ASSET" || true
+          SHA256="$(sha256sum "$ASSET" | awk '{print $1}')"
+          SIZE="$(stat -c%s "$ASSET")"
+          SHORT_REV="${HORIZON_REV:0:12}"
+          LIB_PATH="target/horizon-mod/native/${SHORT_REV}/libmod_${MOD_ID}.so"
+          FP_PATH="target/horizon-mod/native/${SHORT_REV}/libmod_${MOD_ID}.fingerprint"
+          LIB_SHA256=""
+          LIB_SIZE=""
+          LIB_FP=""
+          if [ -f "$LIB_PATH" ]; then
+            LIB_SHA256="$(sha256sum "$LIB_PATH" | awk '{print $1}')"
+            LIB_SIZE="$(stat -c%s "$LIB_PATH")"
+            echo "Native library: $LIB_PATH ($LIB_SIZE bytes, SHA-256 $LIB_SHA256)"
+          fi
+          if [ -f "$FP_PATH" ]; then
+            LIB_FP="$(cat "$FP_PATH")"
+            echo "Native fingerprint: $LIB_FP"
+          fi
+          echo "Package: $ASSET ($SIZE bytes, SHA-256 $SHA256)"
+          rustc --version
+          {
+            echo "asset=$ASSET"
+            echo "sha256=$SHA256"
+            echo "size=$SIZE"
+            echo "lib_sha256=$LIB_SHA256"
+            echo "lib_size=$LIB_SIZE"
+            echo "lib_fp=$LIB_FP"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          GAME_VER: ${{ steps.meta.outputs.game_ver }}
+          HORIZON_REV: ${{ steps.meta.outputs.horizon_rev }}
+          MIXINS_REV: ${{ steps.meta.outputs.mixins_rev }}
+          ASSET: ${{ steps.build.outputs.asset }}
+          SHA256: ${{ steps.build.outputs.sha256 }}
+          SIZE: ${{ steps.build.outputs.size }}
+          LIB_SHA256: ${{ steps.build.outputs.lib_sha256 }}
+          LIB_SIZE: ${{ steps.build.outputs.lib_size }}
+          LIB_FP: ${{ steps.build.outputs.lib_fp }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+
+          env = os.environ
+          lines = [
+              f"Release for Horizon {env['GAME_VER']} (pinned SDK `{env['HORIZON_REV']}`, Horizon Mixins `{env['MIXINS_REV']}`).",
+              "",
+              "### Features",
+              "- **Tree Felling**: all vanilla logs + Nether stems, upward-only flood fill, optional axe requirement & natural canopy check, configurable sneak modes (default: Always), merged drops/XP.",
+              "- **Fast Leaf Decay**: budgeted per-tick flood fill of unsupported non-persistent leaves (`persistent = false`, `distance = 7`).",
+              "- **In-Game Settings**: **Options > Mods > Horizon QoL > Config**.",
+              "",
+              "### Verification",
+              f"- Package: `{env['ASSET']}` ({env['SIZE']} bytes)",
+              f"- SHA-256 (`{env['ASSET']}`): `{env['SHA256']}`",
+          ]
+          if env.get("LIB_SHA256"):
+              lines.append(
+                  f"- Native library (`libmod_horizon_qol.so`): {env['LIB_SIZE']} bytes, SHA-256 `{env['LIB_SHA256']}`"
+              )
+          if env.get("LIB_FP"):
+              lines.append(f"- Native fingerprint: `{env['LIB_FP']}`")
+          lines.append(f"- Build workflow: {env['RUN_URL']}")
+          with open("release-notes.md", "w", encoding="utf-8") as f:
+              f.write("\n".join(lines) + "\n")
+          PY
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber
+          else
+            gh release create "$TAG" "$ASSET" --title "Horizon QoL $TAG" --notes-file release-notes.md
+          fi
