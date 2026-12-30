@@ -13,7 +13,7 @@ A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/
   - Optional axe requirement (stops cleanly if your axe breaks mid-tree).
   - Optional natural canopy check (matching non-persistent leaves or Nether wart blocks) so log cabins are not accidentally felled.
   - Merges drops and XP at the chopped base block.
-  - Configurable sneak mode: hold Sneak to single-chop (default), hold Sneak to fell, or always fell.
+  - Configurable sneak mode: hold Sneak to single-chop, hold Sneak to fell, or always fell (default).
 - **Fast Leaf Decay**
   - Queues broken log positions (both from full tree felling and single-log chops).
   - After a short configurable delay, flood-fills unsupported non-persistent leaves (`persistent = false`, `distance = 7`) within a configurable radius and per-tick budget.

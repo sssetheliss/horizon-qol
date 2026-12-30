@@ -28,7 +28,7 @@ pub const SNEAK_MODE_OPTIONS: [&str; 3] = [
 ];
 
 pub const DEFAULT_TREE_FELLING_ENABLED: bool = true;
-pub const DEFAULT_SNEAK_MODE: SneakMode = SneakMode::Invert;
+pub const DEFAULT_SNEAK_MODE: SneakMode = SneakMode::Always;
 pub const DEFAULT_REQUIRE_AXE: bool = true;
 pub const DEFAULT_REQUIRE_LEAVES: bool = true;
 pub const DEFAULT_MAX_LOGS: f64 = 128.0;
@@ -253,7 +253,7 @@ mod tests {
     fn default_runtime_settings_match_specs() {
         let defaults = RuntimeSettings::default();
         assert!(defaults.tree_felling_enabled);
-        assert_eq!(defaults.sneak_mode, SneakMode::Invert);
+        assert_eq!(defaults.sneak_mode, SneakMode::Always);
         assert!(defaults.require_axe);
         assert!(defaults.require_leaves);
         assert_eq!(defaults.max_logs, 128);
@@ -262,5 +262,21 @@ mod tests {
         assert_eq!(defaults.decay_delay_ticks, 10);
         assert_eq!(defaults.decay_blocks_per_tick, 6);
         assert_eq!(defaults.decay_radius, 7);
+
+        let specs = build_setting_specs();
+        let sneak_spec = specs
+            .iter()
+            .find(|built| built.spec.key == KEY_SNEAK_MODE)
+            .expect("sneak_mode setting spec should exist");
+        match &sneak_spec.spec.kind {
+            mod_api::SettingKind::Choice { options, default } => {
+                assert_eq!(*default, SneakMode::Always as usize);
+                assert_eq!(
+                    options[*default],
+                    "horizon_qol.setting.tree_felling.sneak_mode.always"
+                );
+            }
+            other => panic!("expected Choice spec for `{KEY_SNEAK_MODE}`, got {other:?}"),
+        }
     }
 }
