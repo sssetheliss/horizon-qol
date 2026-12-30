@@ -1,0 +1,30 @@
+name: Task / Chore / Documentation
+description: Maintenance, refactoring, CI, documentation, or Horizon SDK pin updates
+labels: ["chore"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What needs to be done and why?
+    validations:
+      required: true
+
+  - type: textarea
+    id: tasks
+    attributes:
+      label: Tasks & Acceptance Criteria
+      description: Checklist of concrete deliverables.
+      value: |
+        - [ ] ...
+        - [ ] Verification / CI passes
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Technical Notes
+      description: Relevant files, references, or constraints.
+    validations:
+      required: false

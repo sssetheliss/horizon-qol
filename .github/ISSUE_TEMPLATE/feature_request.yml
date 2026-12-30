@@ -1,0 +1,49 @@
+name: Feature Request
+description: Propose a new QoL feature, config option, or enhancement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Brief overview of the proposed feature or enhancement.
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Motivation / Use Case
+      description: Why is this useful in gameplay or development?
+    validations:
+      required: true
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Proposed Behavior & Configuration
+      description: Describe mechanics, edge cases, config options, and `en_us.json` labels if applicable.
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Tasks & Acceptance Criteria
+      description: Markdown checklist tracking implementation and verification.
+      value: |
+        - [ ] Core behavior implemented
+        - [ ] Settings & `assets/horizon_qol/lang/en_us.json` updated (if applicable)
+        - [ ] Unit tests added/updated
+        - [ ] `README.md` updated (if applicable)
+        - [ ] CI checks pass
+    validations:
+      required: false
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Technical Notes
+      description: Affected files, Horizon APIs, or constraints.
+    validations:
+      required: false
