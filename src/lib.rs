@@ -1,6 +1,6 @@
 //! Horizon QoL: native Quality-of-Life mod for Horizon on `horizon-mod-api`.
 //!
-//! v0.1.0 includes:
+//! Included QoL features:
 //! - **Tree Felling**: chop connected logs/stems upward from the base using an axe,
 //!   preserving vanilla tool wear, enchantments, loot tables, XP, and spawn protection.
 //!   Optional canopy check avoids felling log cabins.

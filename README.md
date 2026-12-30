@@ -4,7 +4,7 @@ A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/
 
 > **Pinned Horizon build:** `fbf1ec3`, Minecraft 26.4.1, 2026-12-29 ([SDK release](https://github.com/horizon-rust/horizon/releases/tag/sdk-fbf1ec3bd1fa6b7749fb4e9c66f58f94a2e6c5b6)).
 
-## Features (v0.1.0)
+## Features
 
 - **Tree Felling**
   - Breaks connected same-species logs/stems upward from the chopped block (`dy >= 0`, so buried roots and wooden floors are untouched).
