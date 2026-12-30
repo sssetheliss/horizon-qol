@@ -6,36 +6,47 @@
 //!   Optional canopy check avoids felling log cabins.
 //! - **Fast Leaf Decay**: non-persistent, unsupported leaves (`persistent = false`,
 //!   `distance = 7`) decay rapidly after logs are broken via a budgeted per-tick flood fill.
+//! - **Vein Mining Enchantment**: pickaxes enchanted with `horizon_qol:vein_mining` (I–V)
+//!   break connected same-family ore blocks while strictly respecting pickaxe mining levels.
 
 mod leaf_decay;
+mod ores;
 mod settings;
 mod tree;
+mod vein_mining;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use mod_api::{
-    self, BlockDropsEvent, BreakBlockEvent, DimensionKey, EntityRef, Flow, GameMode, Hooks,
-    HostSide, ItemStack, LevelHost, LevelRef, LevelTickPostEvent, PlayerRef, Registrar,
-    RegistrationContext, ServerHost,
+    self, BlockDropsEvent, BlockKey, BlockState, BreakBlockEvent, DimensionKey, EntityRef, Flow,
+    GameMode, Hooks, HostBlockStates, HostSide, Identifier, ItemStack, LevelHost, LevelRef,
+    LevelTickPostEvent, PlayerRef, Registrar, RegistrationContext, ServerHost,
 };
 
 use crate::leaf_decay::LevelDecayQueue;
+use crate::ores::{
+    TAG_C_ORES, TAG_CUSTOM_ORES, TAG_FORGE_ORES, TAG_ORE_BLACKLIST, VANILLA_ORE_TAGS,
+    is_ore_id_fallback, is_pickaxe_item_id, ore_family_from_block_id, ore_family_from_tags,
+};
 use crate::settings::RuntimeSettings;
 use crate::tree::{
     MAX_HEIGHT, MAX_HORIZ_RADIUS, collect_tree_logs, has_natural_canopy, is_axe_item_id,
     is_leaf_block, is_natural_canopy_block, should_fell, tree_kind_for_block,
 };
+use crate::vein_mining::{
+    MAX_VEIN_SEARCH_RADIUS, collect_vein_ores, max_ores_for_level, vein_mining_level,
+};
 
 #[derive(Default)]
 struct HorizonQol {
     busy: AtomicBool,
-    active_felling: Mutex<Option<ActiveFelling>>,
+    active_bulk_break: Mutex<Option<ActiveBulkBreak>>,
     decay_queues: Mutex<HashMap<DimensionKey, LevelDecayQueue<EntityRef>>>,
 }
 
-struct ActiveFelling {
+struct ActiveBulkBreak {
     breaker: EntityRef,
     positions: HashSet<[i32; 3]>,
     drops: Vec<ItemStack>,
@@ -73,6 +84,129 @@ impl HorizonQol {
             breaker,
         );
     }
+
+    fn flush_bulk_break(&self, host: &mut dyn ServerHost, level: LevelRef, origin: [i32; 3]) {
+        if let Some(active) = self.active_bulk_break.lock().unwrap().take() {
+            for stack in merge_stacks(host, active.drops) {
+                let _ = level.pop_resource(host, origin, stack);
+            }
+            if active.experience > 0 {
+                let [x, y, z] = origin.map(|v| f64::from(v) + 0.5);
+                level.award_experience(host, x, y, z, active.experience);
+            }
+        }
+    }
+
+    fn try_vein_mine(
+        &self,
+        host: &mut dyn ServerHost,
+        player: PlayerRef,
+        level: LevelRef,
+        origin: [i32; 3],
+        origin_block: BlockKey,
+        settings: RuntimeSettings,
+    ) -> Flow {
+        if !settings.vein_mining_enabled || player.game_mode(host) != Some(GameMode::Survival) {
+            return Flow::Continue;
+        }
+
+        let Some(held) = held_main_hand_stack(host, player) else {
+            return Flow::Continue;
+        };
+        if !is_pickaxe_stack(host, &held) {
+            return Flow::Continue;
+        }
+
+        let enchant_level = vein_mining_level(&held.enchantments());
+        if enchant_level == 0 {
+            return Flow::Continue;
+        }
+
+        if !is_ore_block(host, origin_block, settings.vein_mining_match_ore_suffix) {
+            return Flow::Continue;
+        }
+
+        let Some(origin_state) = level.block_state(host, origin) else {
+            return Flow::Continue;
+        };
+        if !can_harvest_state(host, player, &held, origin_state) {
+            return Flow::Continue;
+        }
+
+        let mut family_cache = HashMap::new();
+        let mut ore_check_cache = HashMap::new();
+        let origin_family = ore_family_for_block(host, origin_block, &mut family_cache);
+        let max_blocks = max_ores_for_level(enchant_level);
+
+        let ores = collect_vein_ores(origin, max_blocks, MAX_VEIN_SEARCH_RADIUS, |pos| {
+            let Some(block) = level.block(host, pos) else {
+                return false;
+            };
+            let is_ore = *ore_check_cache.entry(block).or_insert_with(|| {
+                is_ore_block(host, block, settings.vein_mining_match_ore_suffix)
+            });
+            if !is_ore {
+                return false;
+            }
+            if ore_family_for_block(host, block, &mut family_cache) != origin_family {
+                return false;
+            }
+            let Some(state) = level.block_state(host, pos) else {
+                return false;
+            };
+            can_harvest_state(host, player, &held, state)
+        });
+
+        if ores.len() <= 1 {
+            return Flow::Continue;
+        }
+
+        if self.busy.swap(true, Ordering::Relaxed) {
+            return Flow::Continue;
+        }
+        let _guard = BusyGuard(&self.busy);
+
+        if settings.vein_mining_merge_drops {
+            let positions: HashSet<[i32; 3]> = ores.iter().copied().collect();
+            *self.active_bulk_break.lock().unwrap() = Some(ActiveBulkBreak {
+                breaker: EntityRef::from(player),
+                positions,
+                drops: Vec::new(),
+                experience: 0,
+            });
+        }
+
+        for pos in ores {
+            if pos != origin {
+                // Stop cleanly if the pickaxe broke or is no longer a Vein Mining pickaxe.
+                let Some(current_held) = held_main_hand_stack(host, player) else {
+                    break;
+                };
+                if !is_pickaxe_stack(host, &current_held)
+                    || vein_mining_level(&current_held.enchantments()) == 0
+                {
+                    break;
+                }
+                let Some(state) = level.block_state(host, pos) else {
+                    continue;
+                };
+                if !can_harvest_state(host, player, &current_held, state) {
+                    continue;
+                }
+            }
+
+            let broken = player.destroy_block(host, pos, false);
+            if pos == origin && !broken {
+                let _ = self.active_bulk_break.lock().unwrap().take();
+                return Flow::Continue;
+            }
+        }
+
+        self.flush_bulk_break(host, level, origin);
+
+        // The origin ore was already broken by the loop above.
+        Flow::Cancel
+    }
 }
 
 #[mod_api::horizon_mod]
@@ -98,14 +232,14 @@ impl Hooks for HorizonQol {
             return Flow::Continue;
         };
 
+        let settings = RuntimeSettings::read(host);
         let origin_id = origin_block.id(host);
         let is_log = tree_kind_for_block(&origin_id).is_some()
             || is_in_tag(host, origin_block, "minecraft:logs");
         if !is_log {
-            return Flow::Continue;
+            return self.try_vein_mine(host, player, level, origin, origin_block, settings);
         }
 
-        let settings = RuntimeSettings::read(host);
         let breaker_entity = Some(EntityRef::from(player));
 
         if !settings.tree_felling_enabled
@@ -174,7 +308,7 @@ impl Hooks for HorizonQol {
 
         if settings.merge_drops {
             let positions: HashSet<[i32; 3]> = logs.iter().copied().collect();
-            *self.active_felling.lock().unwrap() = Some(ActiveFelling {
+            *self.active_bulk_break.lock().unwrap() = Some(ActiveBulkBreak {
                 breaker: EntityRef::from(player),
                 positions,
                 drops: Vec::new(),
@@ -190,7 +324,7 @@ impl Hooks for HorizonQol {
             }
             let broken = player.destroy_block(host, pos, false);
             if pos == origin && !broken {
-                let _ = self.active_felling.lock().unwrap().take();
+                let _ = self.active_bulk_break.lock().unwrap().take();
                 return Flow::Continue;
             }
             if broken {
@@ -198,15 +332,7 @@ impl Hooks for HorizonQol {
             }
         }
 
-        if let Some(active) = self.active_felling.lock().unwrap().take() {
-            for stack in merge_stacks(host, active.drops) {
-                let _ = level.pop_resource(host, origin, stack);
-            }
-            if active.experience > 0 {
-                let [x, y, z] = origin.map(|v| f64::from(v) + 0.5);
-                level.award_experience(host, x, y, z, active.experience);
-            }
-        }
+        self.flush_bulk_break(host, level, origin);
 
         self.enqueue_decay(level, host, settings, &broken_logs, breaker_entity);
 
@@ -220,7 +346,7 @@ impl Hooks for HorizonQol {
         }
 
         let pos = [event.pos.x, event.pos.y, event.pos.z];
-        let mut guard = self.active_felling.lock().unwrap();
+        let mut guard = self.active_bulk_break.lock().unwrap();
         if let Some(active) = guard.as_mut()
             && event.breaker_entity == Some(active.breaker)
             && active.positions.contains(&pos)
@@ -275,17 +401,80 @@ impl Hooks for HorizonQol {
     }
 }
 
-fn is_holding_axe(host: &dyn ServerHost, player: PlayerRef) -> bool {
-    let Some(selected_slot) = player.selected_slot(host) else {
-        return false;
-    };
-    let Some(slots) = player.inventory_slots(host) else {
-        return false;
-    };
+fn held_main_hand_stack(host: &dyn ServerHost, player: PlayerRef) -> Option<ItemStack> {
+    let selected_slot = player.selected_slot(host)?;
+    let slots = player.inventory_slots(host)?;
     slots
         .into_iter()
         .find(|(slot, _)| *slot as usize == selected_slot)
-        .is_some_and(|(_, stack)| is_axe_item_id(&stack.item().id(host)))
+        .map(|(_, stack)| stack)
+}
+
+fn is_holding_axe(host: &dyn ServerHost, player: PlayerRef) -> bool {
+    held_main_hand_stack(host, player).is_some_and(|stack| is_axe_item_id(&stack.item().id(host)))
+}
+
+fn is_pickaxe_stack(host: &dyn ServerHost, stack: &ItemStack) -> bool {
+    let tags = host.tags();
+    if let Ok(pickaxe_id) = Identifier::parse("minecraft:pickaxes")
+        && let Some(tag_key) = tags.key(&pickaxe_id)
+        && let Some(in_tag) = tags.is_in_tag(stack.item(), tag_key)
+    {
+        return in_tag;
+    }
+    is_pickaxe_item_id(&stack.item().id(host))
+}
+
+fn is_ore_block(host: &dyn ServerHost, block: BlockKey, match_ore_suffix: bool) -> bool {
+    if is_in_tag(host, block, TAG_ORE_BLACKLIST) {
+        return false;
+    }
+    if is_in_tag(host, block, TAG_CUSTOM_ORES)
+        || is_in_tag(host, block, TAG_C_ORES)
+        || is_in_tag(host, block, TAG_FORGE_ORES)
+        || VANILLA_ORE_TAGS
+            .iter()
+            .any(|tag| is_in_tag(host, block, tag))
+    {
+        return true;
+    }
+    match_ore_suffix && is_ore_id_fallback(&block.id(host))
+}
+
+fn ore_family_for_block(
+    host: &dyn ServerHost,
+    block: BlockKey,
+    cache: &mut HashMap<BlockKey, String>,
+) -> String {
+    if let Some(family) = cache.get(&block) {
+        return family.clone();
+    }
+    let tags = host.tags();
+    let tag_family = tags.block_tags(block).and_then(|block_tags| {
+        let names: Vec<String> = block_tags
+            .into_iter()
+            .filter_map(|tag| tags.name(tag).map(|id| id.to_string()))
+            .collect();
+        ore_family_from_tags(&names)
+    });
+    let family = tag_family.unwrap_or_else(|| ore_family_from_block_id(&block.id(host)));
+    cache.insert(block, family.clone());
+    family
+}
+
+fn can_harvest_state(
+    host: &dyn ServerHost,
+    player: PlayerRef,
+    held: &ItemStack,
+    state: BlockState,
+) -> bool {
+    let states = host.block_states();
+    if states.requires_correct_tool(state) == Some(true)
+        && states.is_correct_tool_for_drops(state, held) != Some(true)
+    {
+        return false;
+    }
+    player.has_correct_tool_for_drops(host, state) != Some(false)
 }
 
 fn is_in_tag(host: &dyn ServerHost, block: mod_api::BlockKey, tag: &str) -> bool {

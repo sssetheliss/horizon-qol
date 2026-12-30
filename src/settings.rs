@@ -21,6 +21,10 @@ pub const KEY_DECAY_DELAY_TICKS: &str = "leaf_decay.delay_ticks";
 pub const KEY_DECAY_BLOCKS_PER_TICK: &str = "leaf_decay.blocks_per_tick";
 pub const KEY_DECAY_RADIUS: &str = "leaf_decay.radius";
 
+pub const KEY_VEIN_MINING_ENABLED: &str = "vein_mining.enabled";
+pub const KEY_VEIN_MINING_MERGE_DROPS: &str = "vein_mining.merge_drops";
+pub const KEY_VEIN_MINING_MATCH_ORE_SUFFIX: &str = "vein_mining.match_ore_suffix";
+
 pub const SNEAK_MODE_OPTIONS: [&str; 3] = [
     "horizon_qol.setting.tree_felling.sneak_mode.invert",
     "horizon_qol.setting.tree_felling.sneak_mode.require",
@@ -38,6 +42,10 @@ pub const DEFAULT_LEAF_DECAY_ENABLED: bool = true;
 pub const DEFAULT_DECAY_DELAY_TICKS: f64 = 10.0;
 pub const DEFAULT_DECAY_BLOCKS_PER_TICK: f64 = 6.0;
 pub const DEFAULT_DECAY_RADIUS: f64 = 7.0;
+
+pub const DEFAULT_VEIN_MINING_ENABLED: bool = true;
+pub const DEFAULT_VEIN_MINING_MERGE_DROPS: bool = true;
+pub const DEFAULT_VEIN_MINING_MATCH_ORE_SUFFIX: bool = true;
 
 /// Controls how Sneak interacts with tree felling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,6 +97,9 @@ pub struct RuntimeSettings {
     pub decay_delay_ticks: i64,
     pub decay_blocks_per_tick: usize,
     pub decay_radius: i32,
+    pub vein_mining_enabled: bool,
+    pub vein_mining_merge_drops: bool,
+    pub vein_mining_match_ore_suffix: bool,
 }
 
 impl Default for RuntimeSettings {
@@ -104,6 +115,9 @@ impl Default for RuntimeSettings {
             decay_delay_ticks: DEFAULT_DECAY_DELAY_TICKS as i64,
             decay_blocks_per_tick: DEFAULT_DECAY_BLOCKS_PER_TICK as usize,
             decay_radius: DEFAULT_DECAY_RADIUS as i32,
+            vein_mining_enabled: DEFAULT_VEIN_MINING_ENABLED,
+            vein_mining_merge_drops: DEFAULT_VEIN_MINING_MERGE_DROPS,
+            vein_mining_match_ore_suffix: DEFAULT_VEIN_MINING_MATCH_ORE_SUFFIX,
         }
     }
 }
@@ -149,6 +163,21 @@ impl RuntimeSettings {
             .round() as usize,
             decay_radius: read_f64_clamped(host, KEY_DECAY_RADIUS, 3.0, 12.0, DEFAULT_DECAY_RADIUS)
                 .round() as i32,
+            vein_mining_enabled: read_bool(
+                host,
+                KEY_VEIN_MINING_ENABLED,
+                DEFAULT_VEIN_MINING_ENABLED,
+            ),
+            vein_mining_merge_drops: read_bool(
+                host,
+                KEY_VEIN_MINING_MERGE_DROPS,
+                DEFAULT_VEIN_MINING_MERGE_DROPS,
+            ),
+            vein_mining_match_ore_suffix: read_bool(
+                host,
+                KEY_VEIN_MINING_MATCH_ORE_SUFFIX,
+                DEFAULT_VEIN_MINING_MATCH_ORE_SUFFIX,
+            ),
         }
     }
 }
@@ -197,6 +226,11 @@ pub fn build_setting_specs() -> Vec<BuiltSettingSpec> {
         );
         group.range("radius", 3.0, 12.0, 1.0, DEFAULT_DECAY_RADIUS);
     });
+    builder.group("vein_mining", |group| {
+        group.toggle("enabled", DEFAULT_VEIN_MINING_ENABLED);
+        group.toggle("merge_drops", DEFAULT_VEIN_MINING_MERGE_DROPS);
+        group.toggle("match_ore_suffix", DEFAULT_VEIN_MINING_MATCH_ORE_SUFFIX);
+    });
     builder.build()
 }
 
@@ -225,7 +259,7 @@ mod tests {
     #[test]
     fn all_setting_specs_are_valid() {
         let specs = build_setting_specs();
-        assert_eq!(specs.len(), 10);
+        assert_eq!(specs.len(), 13);
         for built in specs {
             built
                 .spec
@@ -262,6 +296,9 @@ mod tests {
         assert_eq!(defaults.decay_delay_ticks, 10);
         assert_eq!(defaults.decay_blocks_per_tick, 6);
         assert_eq!(defaults.decay_radius, 7);
+        assert!(defaults.vein_mining_enabled);
+        assert!(defaults.vein_mining_merge_drops);
+        assert!(defaults.vein_mining_match_ore_suffix);
 
         let specs = build_setting_specs();
         let sneak_spec = specs
