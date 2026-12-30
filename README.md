@@ -18,6 +18,14 @@ A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/
   - Queues broken log positions (both from full tree felling and single-log chops).
   - After a short configurable delay, flood-fills unsupported non-persistent leaves (`persistent = false`, `distance = 7`) within a configurable radius and per-tick budget.
   - Preserves player-placed leaves and re-checks each leaf before breaking it.
+- **Realistic Ore Veins**
+  - Native worldgen feature (`horizon_qol:ore_veins`) running in `underground_decoration` (immediately after `underground_ores`) across every biome via `BiomeSelector::everywhere()`.
+  - Automatically discovers and reshapes both vanilla and modded ores (`#c:ores`, `#forge:ores`, vanilla ore tags, `#horizon_qol:vein_mineable_ores`, optional `_ore` suffix fallback; excludes `#horizon_qol:vein_mining_blacklist`).
+  - Preserves original spawning Y-levels, biome restrictions, dimensions, and rarity, clamping each vein to `[seed.min_y - max_y_drift, seed.max_y + max_y_drift]`.
+  - Produces sinuous, pinch-and-swell, branching veins aligned to a deterministic world-space 3D geological fracture field while writing strictly inside each chunk.
+  - Slightly richer net (default richness `1.75`) while thinning redundant tiny blobs when 3+ clusters of the same ore share a Y-band (rare 1–2 cluster ores are never dissolved).
+  - Braids nearby distinct ore families along shared fracture corridors, skips vanilla `OreVeinifier` mega-veins, swaps stone/deepslate variants across Y=0, never overwrites caves/fluids/bedrock/structures, and keeps `minecraft:ancient_debris` strictly buried.
+  - Applies only to newly generated chunks; existing chunks remain untouched.
 - **In-Game Settings**
   - All options are registered under **Options > Mods > Horizon QoL > Config** with English translations in `assets/horizon_qol/lang/en_us.json`.
 

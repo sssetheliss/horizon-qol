@@ -6,22 +6,27 @@
 //!   Optional canopy check avoids felling log cabins.
 //! - **Fast Leaf Decay**: non-persistent, unsupported leaves (`persistent = false`,
 //!   `distance = 7`) decay rapidly after logs are broken via a budgeted per-tick flood fill.
+//! - **Realistic Ore Veins**: reshapes naturally generated vanilla and modded ore blobs into
+//!   sinuous, branching, intertwining veins while preserving original spawning Y-levels.
 
 mod leaf_decay;
+mod ore_veins;
+mod ores;
 mod settings;
 mod tree;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use mod_api::{
-    self, BlockDropsEvent, BreakBlockEvent, DimensionKey, EntityRef, Flow, GameMode, Hooks,
-    HostSide, ItemStack, LevelHost, LevelRef, LevelTickPostEvent, PlayerRef, Registrar,
-    RegistrationContext, ServerHost,
+    self, BiomeModifierOperation, BiomeSelector, BlockDropsEvent, BreakBlockEvent, DimensionKey,
+    EntityRef, Flow, GameMode, Hooks, HostSide, ItemStack, LevelHost, LevelLoadEvent, LevelRef,
+    LevelTickPostEvent, PlayerRef, Registrar, RegistrationContext, ServerHost,
 };
 
 use crate::leaf_decay::LevelDecayQueue;
+use crate::ore_veins::{OreVeinFeature, OreVeinsSharedState};
 use crate::settings::RuntimeSettings;
 use crate::tree::{
     MAX_HEIGHT, MAX_HORIZ_RADIUS, collect_tree_logs, has_natural_canopy, is_axe_item_id,
@@ -33,6 +38,7 @@ struct HorizonQol {
     busy: AtomicBool,
     active_felling: Mutex<Option<ActiveFelling>>,
     decay_queues: Mutex<HashMap<DimensionKey, LevelDecayQueue<EntityRef>>>,
+    ore_veins: Arc<OreVeinsSharedState>,
 }
 
 struct ActiveFelling {
@@ -79,6 +85,26 @@ impl HorizonQol {
 impl Hooks for HorizonQol {
     fn register(&self, registrar: &mut dyn Registrar, _: &RegistrationContext) {
         settings::register_settings(registrar);
+        registrar.register_feature_type(
+            "ore_veins",
+            Vec::new(),
+            OreVeinFeature::new(self.ore_veins.clone()),
+        );
+        if let Err(error) = registrar.declare_biome_modifier_selecting(
+            "ore_veins",
+            BiomeSelector::everywhere(),
+            BiomeModifierOperation::AddFeatures {
+                features: vec!["horizon_qol:ore_veins".to_owned()],
+                step: "underground_decoration".to_owned(),
+            },
+        ) {
+            eprintln!("horizon_qol: ore_veins biome modifier not registered: {error:?}");
+        }
+    }
+
+    fn level_load(&self, host: &mut dyn ServerHost, _event: &mut LevelLoadEvent<'_>) {
+        let settings = RuntimeSettings::read(host);
+        self.ore_veins.refresh_from_host(host, settings);
     }
 
     fn break_block(&self, host: &mut dyn ServerHost, event: &mut BreakBlockEvent<'_>) -> Flow {
