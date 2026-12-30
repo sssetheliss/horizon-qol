@@ -1,4 +1,5 @@
-//! Shared pure ore classification, ore-family normalization, and pickaxe helpers.
+//! Shared pure ore classification, family normalization, pickaxe fallback, and worldgen
+//! host-rock helpers.
 //!
 //! Kept free of host calls so it can be unit tested directly with `cargo test`.
 
@@ -8,10 +9,10 @@ pub const TAG_C_ORES: &str = "c:ores";
 /// Legacy Forge convention tag for ores.
 pub const TAG_FORGE_ORES: &str = "forge:ores";
 
-/// Mod-specific opt-in block tag for additional vein-mineable ores.
+/// Mod-specific opt-in block tag for additional vein-mineable / sculptable ores.
 pub const TAG_CUSTOM_ORES: &str = "horizon_qol:vein_mineable_ores";
 
-/// Mod-specific opt-out block tag excluding blocks from vein mining.
+/// Mod-specific opt-out block tag excluding blocks from ore vein mechanics.
 pub const TAG_ORE_BLACKLIST: &str = "horizon_qol:vein_mining_blacklist";
 
 /// Vanilla per-ore block tags covering standard Overworld ores.
@@ -25,6 +26,27 @@ pub const VANILLA_ORE_TAGS: &[&str] = &[
     "minecraft:lapis_ores",
     "minecraft:diamond_ores",
 ];
+
+/// Vanilla replaceable stone host-rock tag for Overworld ores.
+pub const TAG_STONE_REPLACEABLES: &str = "minecraft:stone_ore_replaceables";
+
+/// Vanilla replaceable deepslate host-rock tag for deep Overworld ores.
+pub const TAG_DEEPSLATE_REPLACEABLES: &str = "minecraft:deepslate_ore_replaceables";
+
+/// Vanilla Nether base stone host-rock tag.
+pub const TAG_NETHER_REPLACEABLES: &str = "minecraft:base_stone_nether";
+
+/// Convention tag for End stone host rock.
+pub const TAG_END_STONES: &str = "c:end_stones";
+
+/// Host-rock category used to keep veins inside compatible geological strata.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HostKind {
+    Stone,
+    Deepslate,
+    Nether,
+    End,
+}
 
 /// Host-rock prefixes stripped when deriving an ore family from a block ID.
 ///
@@ -96,6 +118,66 @@ pub fn ore_family_from_tags(tag_names: &[String]) -> Option<String> {
         }
         None
     })
+}
+
+/// Classifies common vanilla host-rock blocks for worldgen replacement safety.
+pub fn host_rock_kind_from_block_id(block_id: &str) -> Option<HostKind> {
+    match block_id {
+        "minecraft:stone" | "minecraft:granite" | "minecraft:diorite" | "minecraft:andesite" => {
+            Some(HostKind::Stone)
+        }
+        "minecraft:deepslate" | "minecraft:tuff" => Some(HostKind::Deepslate),
+        "minecraft:netherrack" | "minecraft:basalt" | "minecraft:blackstone" => {
+            Some(HostKind::Nether)
+        }
+        "minecraft:end_stone" => Some(HostKind::End),
+        _ => None,
+    }
+}
+
+/// Returns `true` for raw metal blocks that mark vanilla `OreVeinifier` mega-veins.
+pub fn is_vanilla_mega_vein_indicator(block_id: &str) -> bool {
+    matches!(
+        block_id,
+        "minecraft:raw_iron_block" | "minecraft:raw_copper_block"
+    )
+}
+
+/// Returns `true` for ores that must remain completely unexposed to air (Ancient Debris).
+pub fn is_always_buried_ore(block_id: &str) -> bool {
+    block_id == "minecraft:ancient_debris"
+}
+
+/// Infers `(stone_variant_id, deepslate_variant_id)` for standard `<ns>:<name>_ore` pairs.
+pub fn infer_variant_pair_ids(block_id: &str) -> (Option<String>, Option<String>) {
+    let (namespace, path) = block_id.split_once(':').unwrap_or(("minecraft", block_id));
+    if !path.ends_with("_ore") {
+        return (None, None);
+    }
+    if let Some(rest) = path.strip_prefix("deepslate_") {
+        return (
+            Some(format!("{namespace}:{rest}")),
+            Some(block_id.to_owned()),
+        );
+    }
+    if path.starts_with("nether_") || path.starts_with("end_") {
+        return (None, None);
+    }
+    (
+        Some(block_id.to_owned()),
+        Some(format!("{namespace}:deepslate_{path}")),
+    )
+}
+
+/// Returns `true` if a vein anchored in `origin_host` may replace `target_host`.
+///
+/// Overworld `Stone` and `Deepslate` are interchangeable so veins crossing Y=0 swap variants
+/// cleanly; `Nether` and `End` veins stay strictly within their own strata.
+pub fn host_compatible(origin_host: HostKind, target_host: HostKind) -> bool {
+    match (origin_host, target_host) {
+        (HostKind::Stone | HostKind::Deepslate, HostKind::Stone | HostKind::Deepslate) => true,
+        (a, b) => a == b,
+    }
 }
 
 /// Fallback check returning `true` if `item_id` appears to be a pickaxe.
@@ -190,6 +272,75 @@ mod tests {
 
         let unrelated = vec!["minecraft:mineable/pickaxe".to_owned(), "c:ores".to_owned()];
         assert_eq!(ore_family_from_tags(&unrelated), None);
+    }
+
+    #[test]
+    fn classifies_host_rocks_and_special_indicators() {
+        assert_eq!(
+            host_rock_kind_from_block_id("minecraft:stone"),
+            Some(HostKind::Stone)
+        );
+        assert_eq!(
+            host_rock_kind_from_block_id("minecraft:deepslate"),
+            Some(HostKind::Deepslate)
+        );
+        assert_eq!(
+            host_rock_kind_from_block_id("minecraft:netherrack"),
+            Some(HostKind::Nether)
+        );
+        assert_eq!(
+            host_rock_kind_from_block_id("minecraft:end_stone"),
+            Some(HostKind::End)
+        );
+        assert_eq!(host_rock_kind_from_block_id("minecraft:oak_planks"), None);
+        assert_eq!(host_rock_kind_from_block_id("minecraft:bedrock"), None);
+
+        assert!(is_vanilla_mega_vein_indicator("minecraft:raw_iron_block"));
+        assert!(is_vanilla_mega_vein_indicator("minecraft:raw_copper_block"));
+        assert!(!is_vanilla_mega_vein_indicator("minecraft:iron_ore"));
+
+        assert!(is_always_buried_ore("minecraft:ancient_debris"));
+        assert!(!is_always_buried_ore("minecraft:diamond_ore"));
+    }
+
+    #[test]
+    fn infers_stone_and_deepslate_variant_pairs() {
+        assert_eq!(
+            infer_variant_pair_ids("minecraft:iron_ore"),
+            (
+                Some("minecraft:iron_ore".to_owned()),
+                Some("minecraft:deepslate_iron_ore".to_owned())
+            )
+        );
+        assert_eq!(
+            infer_variant_pair_ids("othermod:deepslate_cobalt_ore"),
+            (
+                Some("othermod:cobalt_ore".to_owned()),
+                Some("othermod:deepslate_cobalt_ore".to_owned())
+            )
+        );
+        assert_eq!(
+            infer_variant_pair_ids("minecraft:nether_gold_ore"),
+            (None, None)
+        );
+        assert_eq!(
+            infer_variant_pair_ids("othermod:end_mithril_ore"),
+            (None, None)
+        );
+        assert_eq!(
+            infer_variant_pair_ids("minecraft:ancient_debris"),
+            (None, None)
+        );
+    }
+
+    #[test]
+    fn checks_host_rock_compatibility() {
+        assert!(host_compatible(HostKind::Stone, HostKind::Deepslate));
+        assert!(host_compatible(HostKind::Deepslate, HostKind::Stone));
+        assert!(host_compatible(HostKind::Nether, HostKind::Nether));
+        assert!(host_compatible(HostKind::End, HostKind::End));
+        assert!(!host_compatible(HostKind::Stone, HostKind::Nether));
+        assert!(!host_compatible(HostKind::Nether, HostKind::End));
     }
 
     #[test]

@@ -25,6 +25,14 @@ pub const KEY_VEIN_MINING_ENABLED: &str = "vein_mining.enabled";
 pub const KEY_VEIN_MINING_MERGE_DROPS: &str = "vein_mining.merge_drops";
 pub const KEY_VEIN_MINING_MATCH_ORE_SUFFIX: &str = "vein_mining.match_ore_suffix";
 
+pub const KEY_ORE_VEINS_ENABLED: &str = "ore_veins.enabled";
+pub const KEY_ORE_VEINS_RICHNESS: &str = "ore_veins.richness";
+pub const KEY_ORE_VEINS_THIN_BLOBS: &str = "ore_veins.thin_blobs";
+pub const KEY_ORE_VEINS_INTERTWINE: &str = "ore_veins.intertwine_ores";
+pub const KEY_ORE_VEINS_MAX_Y_DRIFT: &str = "ore_veins.max_y_drift";
+pub const KEY_ORE_VEINS_AIR_EXPOSURE_DISCARD: &str = "ore_veins.air_exposure_discard";
+pub const KEY_ORE_VEINS_MATCH_ORE_SUFFIX: &str = "ore_veins.match_ore_suffix";
+
 pub const SNEAK_MODE_OPTIONS: [&str; 3] = [
     "horizon_qol.setting.tree_felling.sneak_mode.invert",
     "horizon_qol.setting.tree_felling.sneak_mode.require",
@@ -46,6 +54,14 @@ pub const DEFAULT_DECAY_RADIUS: f64 = 7.0;
 pub const DEFAULT_VEIN_MINING_ENABLED: bool = true;
 pub const DEFAULT_VEIN_MINING_MERGE_DROPS: bool = true;
 pub const DEFAULT_VEIN_MINING_MATCH_ORE_SUFFIX: bool = true;
+
+pub const DEFAULT_ORE_VEINS_ENABLED: bool = true;
+pub const DEFAULT_ORE_VEINS_RICHNESS: f64 = 1.75;
+pub const DEFAULT_ORE_VEINS_THIN_BLOBS: bool = true;
+pub const DEFAULT_ORE_VEINS_INTERTWINE: bool = true;
+pub const DEFAULT_ORE_VEINS_MAX_Y_DRIFT: f64 = 4.0;
+pub const DEFAULT_ORE_VEINS_AIR_EXPOSURE_DISCARD: f64 = 0.5;
+pub const DEFAULT_ORE_VEINS_MATCH_ORE_SUFFIX: bool = true;
 
 /// Controls how Sneak interacts with tree felling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,7 +101,7 @@ impl SneakMode {
 }
 
 /// Snapshot of runtime settings read from the host.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RuntimeSettings {
     pub tree_felling_enabled: bool,
     pub sneak_mode: SneakMode,
@@ -100,6 +116,13 @@ pub struct RuntimeSettings {
     pub vein_mining_enabled: bool,
     pub vein_mining_merge_drops: bool,
     pub vein_mining_match_ore_suffix: bool,
+    pub ore_veins_enabled: bool,
+    pub ore_veins_richness: f64,
+    pub ore_veins_thin_blobs: bool,
+    pub ore_veins_intertwine_ores: bool,
+    pub ore_veins_max_y_drift: i32,
+    pub ore_veins_air_exposure_discard: f64,
+    pub ore_veins_match_ore_suffix: bool,
 }
 
 impl Default for RuntimeSettings {
@@ -118,6 +141,13 @@ impl Default for RuntimeSettings {
             vein_mining_enabled: DEFAULT_VEIN_MINING_ENABLED,
             vein_mining_merge_drops: DEFAULT_VEIN_MINING_MERGE_DROPS,
             vein_mining_match_ore_suffix: DEFAULT_VEIN_MINING_MATCH_ORE_SUFFIX,
+            ore_veins_enabled: DEFAULT_ORE_VEINS_ENABLED,
+            ore_veins_richness: DEFAULT_ORE_VEINS_RICHNESS,
+            ore_veins_thin_blobs: DEFAULT_ORE_VEINS_THIN_BLOBS,
+            ore_veins_intertwine_ores: DEFAULT_ORE_VEINS_INTERTWINE,
+            ore_veins_max_y_drift: DEFAULT_ORE_VEINS_MAX_Y_DRIFT as i32,
+            ore_veins_air_exposure_discard: DEFAULT_ORE_VEINS_AIR_EXPOSURE_DISCARD,
+            ore_veins_match_ore_suffix: DEFAULT_ORE_VEINS_MATCH_ORE_SUFFIX,
         }
     }
 }
@@ -178,6 +208,44 @@ impl RuntimeSettings {
                 KEY_VEIN_MINING_MATCH_ORE_SUFFIX,
                 DEFAULT_VEIN_MINING_MATCH_ORE_SUFFIX,
             ),
+            ore_veins_enabled: read_bool(host, KEY_ORE_VEINS_ENABLED, DEFAULT_ORE_VEINS_ENABLED),
+            ore_veins_richness: read_f64_clamped(
+                host,
+                KEY_ORE_VEINS_RICHNESS,
+                1.0,
+                3.0,
+                DEFAULT_ORE_VEINS_RICHNESS,
+            ),
+            ore_veins_thin_blobs: read_bool(
+                host,
+                KEY_ORE_VEINS_THIN_BLOBS,
+                DEFAULT_ORE_VEINS_THIN_BLOBS,
+            ),
+            ore_veins_intertwine_ores: read_bool(
+                host,
+                KEY_ORE_VEINS_INTERTWINE,
+                DEFAULT_ORE_VEINS_INTERTWINE,
+            ),
+            ore_veins_max_y_drift: read_f64_clamped(
+                host,
+                KEY_ORE_VEINS_MAX_Y_DRIFT,
+                1.0,
+                12.0,
+                DEFAULT_ORE_VEINS_MAX_Y_DRIFT,
+            )
+            .round() as i32,
+            ore_veins_air_exposure_discard: read_f64_clamped(
+                host,
+                KEY_ORE_VEINS_AIR_EXPOSURE_DISCARD,
+                0.0,
+                1.0,
+                DEFAULT_ORE_VEINS_AIR_EXPOSURE_DISCARD,
+            ),
+            ore_veins_match_ore_suffix: read_bool(
+                host,
+                KEY_ORE_VEINS_MATCH_ORE_SUFFIX,
+                DEFAULT_ORE_VEINS_MATCH_ORE_SUFFIX,
+            ),
         }
     }
 }
@@ -231,6 +299,21 @@ pub fn build_setting_specs() -> Vec<BuiltSettingSpec> {
         group.toggle("merge_drops", DEFAULT_VEIN_MINING_MERGE_DROPS);
         group.toggle("match_ore_suffix", DEFAULT_VEIN_MINING_MATCH_ORE_SUFFIX);
     });
+    builder.group("ore_veins", |group| {
+        group.toggle("enabled", DEFAULT_ORE_VEINS_ENABLED);
+        group.range("richness", 1.0, 3.0, 0.25, DEFAULT_ORE_VEINS_RICHNESS);
+        group.toggle("thin_blobs", DEFAULT_ORE_VEINS_THIN_BLOBS);
+        group.toggle("intertwine_ores", DEFAULT_ORE_VEINS_INTERTWINE);
+        group.range("max_y_drift", 1.0, 12.0, 1.0, DEFAULT_ORE_VEINS_MAX_Y_DRIFT);
+        group.range(
+            "air_exposure_discard",
+            0.0,
+            1.0,
+            0.1,
+            DEFAULT_ORE_VEINS_AIR_EXPOSURE_DISCARD,
+        );
+        group.toggle("match_ore_suffix", DEFAULT_ORE_VEINS_MATCH_ORE_SUFFIX);
+    });
     builder.build()
 }
 
@@ -259,7 +342,7 @@ mod tests {
     #[test]
     fn all_setting_specs_are_valid() {
         let specs = build_setting_specs();
-        assert_eq!(specs.len(), 13);
+        assert_eq!(specs.len(), 20);
         for built in specs {
             built
                 .spec
@@ -299,6 +382,13 @@ mod tests {
         assert!(defaults.vein_mining_enabled);
         assert!(defaults.vein_mining_merge_drops);
         assert!(defaults.vein_mining_match_ore_suffix);
+        assert!(defaults.ore_veins_enabled);
+        assert!((defaults.ore_veins_richness - 1.75).abs() < f64::EPSILON);
+        assert!(defaults.ore_veins_thin_blobs);
+        assert!(defaults.ore_veins_intertwine_ores);
+        assert_eq!(defaults.ore_veins_max_y_drift, 4);
+        assert!((defaults.ore_veins_air_exposure_discard - 0.5).abs() < f64::EPSILON);
+        assert!(defaults.ore_veins_match_ore_suffix);
 
         let specs = build_setting_specs();
         let sneak_spec = specs

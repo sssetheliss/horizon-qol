@@ -31,5 +31,20 @@
   "horizon_qol.setting.vein_mining.merge_drops": "Merge Drops at Origin",
   "horizon_qol.setting.vein_mining.merge_drops.tooltip": "Collect and stack all vein-mined ore drops and XP at the mined block.",
   "horizon_qol.setting.vein_mining.match_ore_suffix": "Match _ore Suffix Fallback",
-  "horizon_qol.setting.vein_mining.match_ore_suffix.tooltip": "Treat modded blocks whose ID ends with _ore as ores even if they are missing from #c:ores."
+  "horizon_qol.setting.vein_mining.match_ore_suffix.tooltip": "Treat modded blocks whose ID ends with _ore as ores even if they are missing from #c:ores.",
+  "horizon_qol.setting.ore_veins": "Realistic Ore Veins",
+  "horizon_qol.setting.ore_veins.enabled": "Enable Realistic Ore Veins",
+  "horizon_qol.setting.ore_veins.enabled.tooltip": "Reshape newly generated vanilla and modded ore blobs into sinuous, branching veins.",
+  "horizon_qol.setting.ore_veins.richness": "Vein Richness Multiplier",
+  "horizon_qol.setting.ore_veins.richness.tooltip": "Target ore budget multiplier for surviving veins relative to original cluster sizes.",
+  "horizon_qol.setting.ore_veins.thin_blobs": "Thin Redundant Blobs",
+  "horizon_qol.setting.ore_veins.thin_blobs.tooltip": "Dissolve some redundant tiny blobs when 3 or more clusters of the same ore share a band, funneling their budget into main veins.",
+  "horizon_qol.setting.ore_veins.intertwine_ores": "Intertwine Nearby Ores",
+  "horizon_qol.setting.ore_veins.intertwine_ores.tooltip": "Braid nearby distinct ore families along shared geological fractures while keeping each within its original Y-level band.",
+  "horizon_qol.setting.ore_veins.max_y_drift": "Max Vertical Drift",
+  "horizon_qol.setting.ore_veins.max_y_drift.tooltip": "Maximum blocks above or below each seed cluster's original Y range that a vein may wander.",
+  "horizon_qol.setting.ore_veins.air_exposure_discard": "Air Exposure Discard Chance",
+  "horizon_qol.setting.ore_veins.air_exposure_discard.tooltip": "Chance to skip placing rare ore vein blocks exposed to air (Ancient Debris is always buried).",
+  "horizon_qol.setting.ore_veins.match_ore_suffix": "Match _ore Suffix Fallback",
+  "horizon_qol.setting.ore_veins.match_ore_suffix.tooltip": "Treat modded blocks whose ID ends with _ore as ores even if they are missing from #c:ores."
 }
