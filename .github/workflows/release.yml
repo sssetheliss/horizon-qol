@@ -166,6 +166,8 @@ jobs:
               "### Features",
               "- **Tree Felling**: all vanilla logs + Nether stems, upward-only flood fill, optional axe requirement & natural canopy check, configurable sneak modes (default: Always), merged drops/XP.",
               "- **Fast Leaf Decay**: budgeted per-tick flood fill of unsupported non-persistent leaves (`persistent = false`, `distance = 7`).",
+              "- **Vein Mining Enchantment**: data-driven pickaxe enchantment (`horizon_qol:vein_mining`, Levels I–V; caps 8/16/32/48/64) for connected same-family vanilla and modded ores with strict mining-level enforcement and merged drops/XP.",
+              "- **Realistic Ore Veins**: native worldgen feature (`horizon_qol:ore_veins`) reshaping newly generated vanilla and modded ore blobs into sinuous, branching, intertwining veins while preserving original Y-levels, biomes, and rarity.",
               "- **In-Game Settings**: **Options > Mods > Horizon QoL > Config**.",
               "",
               "### Verification",
