@@ -142,5 +142,14 @@
   "horizon_qol.setting.bonemeal.replicate_flowers": "Replicate Small Flowers & Lily Pads",
   "horizon_qol.setting.bonemeal.replicate_flowers.tooltip": "Drop a copy of bonemealed small flowers or lily pads.",
   "horizon_qol.setting.bonemeal.max_column_height": "Max Column Height",
-  "horizon_qol.setting.bonemeal.max_column_height.tooltip": "Maximum height that bonemealed Sugar Cane and Cactus can reach."
+  "horizon_qol.setting.bonemeal.max_column_height.tooltip": "Maximum height that bonemealed Sugar Cane and Cactus can reach.",
+  "horizon_qol.setting.anvil": "Anvil QoL",
+  "horizon_qol.setting.anvil.enabled": "Enable Anvil QoL",
+  "horizon_qol.setting.anvil.enabled.tooltip": "Cap anvil level costs below 'Too Expensive!', keep pure renames cheap, and cap prior-work penalties.",
+  "horizon_qol.setting.anvil.max_cost": "Max Anvil Cost (Levels)",
+  "horizon_qol.setting.anvil.max_cost.tooltip": "Maximum XP level cost charged by an anvil (10-39).",
+  "horizon_qol.setting.anvil.cheap_rename": "Cheap Item Renames",
+  "horizon_qol.setting.anvil.cheap_rename.tooltip": "Pure item renames always cost 1 level and do not increase prior-work penalty.",
+  "horizon_qol.setting.anvil.max_repair_penalty": "Max Prior-Work Penalty",
+  "horizon_qol.setting.anvil.max_repair_penalty.tooltip": "Cap the minecraft:repair_cost component written to anvil outputs (0-31)."
 }

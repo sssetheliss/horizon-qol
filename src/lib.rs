@@ -11,6 +11,7 @@
 //! - **Realistic Ore Veins**: reshapes naturally generated vanilla and modded ore blobs into
 //!   sinuous, branching, intertwining veins while preserving original spawning Y-levels.
 
+mod anvil;
 mod auto_smelt;
 mod bonemeal;
 mod death_recovery;
@@ -32,15 +33,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use mod_api::{
-    self, AttackEntityEvent, BiomeModifierOperation, BiomeSelector, BlockDropsEvent, BlockKey,
-    BlockState, BonemealEvent, BreakBlockEvent, Compound, DimensionKey, EntityMobGriefingEvent,
-    EntityRef, FarmlandTrampleEvent, Flow, GameMode, GrindstonePlaceEvent, GrindstoneTakeEvent,
-    Hooks, Host, HostBlockStates, HostSide, Identifier, ItemExpireEvent, ItemKey, ItemStack,
-    LevelHost, LevelLoadEvent, LevelRef, LevelTickPostEvent, LivingDropsEvent, LoopContext,
-    PlayerDiedEvent, PlayerInventoryChangedEvent, PlayerLoggedOutEvent, PlayerRef,
+    self, AnvilUpdateEvent, AttackEntityEvent, BiomeModifierOperation, BiomeSelector,
+    BlockDropsEvent, BlockKey, BlockState, BonemealEvent, BreakBlockEvent, Compound, DimensionKey,
+    EntityMobGriefingEvent, EntityRef, FarmlandTrampleEvent, Flow, GameMode, GrindstonePlaceEvent,
+    GrindstoneTakeEvent, Hooks, Host, HostBlockStates, HostSide, Identifier, ItemExpireEvent,
+    ItemKey, ItemStack, LevelHost, LevelLoadEvent, LevelRef, LevelTickPostEvent, LivingDropsEvent,
+    LoopContext, PlayerDiedEvent, PlayerInventoryChangedEvent, PlayerLoggedOutEvent, PlayerRef,
     PlayerRespawnedEvent, Registrar, RegistrationContext, ServerHost, Tag, TagsUpdatedEvent, Text,
 };
 
+use crate::anvil::{COMP_REPAIR_COST, adjust_anvil_cost, cap_repair_cost, is_pure_rename};
 use crate::auto_smelt::AutoSmeltCache;
 use crate::bonemeal::{
     BonemealPolicy, BonemealTarget, can_grow_column, classify_bonemeal_target, consume_bonemeal,
@@ -831,6 +833,39 @@ impl Hooks for HorizonQol {
             event.cancelled = true;
             return Flow::Cancel;
         }
+        Flow::Continue
+    }
+
+    fn anvil_update(&self, side: HostSide, event: &mut AnvilUpdateEvent<'_>) -> Flow {
+        let HostSide::Server(host) = side else {
+            return Flow::Continue;
+        };
+        let settings = self.refresh_settings(host);
+        if !settings.anvil_enabled {
+            return Flow::Continue;
+        }
+        if event.update.output.is_none() && event.update.vanilla.output.is_some() {
+            event.update.output = event.update.vanilla.output.clone();
+        }
+        let Some(mut out) = event.update.output.take() else {
+            return Flow::Continue;
+        };
+        let pure_rename = is_pure_rename(
+            event.update.right.is_none(),
+            true,
+            event.update.vanilla.xp_cost,
+        );
+        event.update.xp_cost = adjust_anvil_cost(
+            event.update.xp_cost,
+            pure_rename,
+            settings.anvil_max_cost,
+            settings.anvil_cheap_rename,
+        );
+        if pure_rename && settings.anvil_cheap_rename {
+            out.copy_component_from(&event.update.left, COMP_REPAIR_COST);
+        }
+        cap_repair_cost(&mut out, settings.anvil_max_repair_penalty);
+        event.update.output = Some(out);
         Flow::Continue
     }
 
