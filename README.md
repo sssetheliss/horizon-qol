@@ -60,6 +60,9 @@ A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/
   - Prevents trampling farmland back into dirt (`Hooks::farmland_trample`). Defaults to protecting players wearing Feather Falling boots and all mobs, with modes for always protecting players or everyone.
 - **Expanded Bonemeal**
   - Lets bonemeal grow Sugar Cane, Cactus (up to a configurable max height, default `3`), and Nether Wart, and replicate `#minecraft:small_flowers` and lily pads (`Hooks::bonemeal`).
+- **Anvil QoL**
+  - Caps anvil XP costs at `anvil.max_cost` (`10`–`39`, default `39`), keeps pure item renames at `1` level without increasing `minecraft:repair_cost`, and caps output prior-work penalties (default `15`) via `Hooks::anvil_update`.
+  - *Multiplayer note:* Because Horizon QoL remains `side = "server"`, Anvil QoL works seamlessly in singleplayer and LAN worlds. On a dedicated server with unmodified clients, the client GUI may still show vanilla's `"Too Expensive!"` indicator when vanilla would compute `>= 40` levels even though the server caps the cost (`<= 39`).
 - **In-Game Settings**
   - All options are registered under **Options > Mods > Horizon QoL > Config** with English translations in `assets/horizon_qol/lang/en_us.json`.
 

@@ -84,6 +84,11 @@ pub const KEY_BONEMEAL_NETHER_WART: &str = "bonemeal.nether_wart";
 pub const KEY_BONEMEAL_REPLICATE_FLOWERS: &str = "bonemeal.replicate_flowers";
 pub const KEY_BONEMEAL_MAX_COLUMN_HEIGHT: &str = "bonemeal.max_column_height";
 
+pub const KEY_ANVIL_ENABLED: &str = "anvil.enabled";
+pub const KEY_ANVIL_MAX_COST: &str = "anvil.max_cost";
+pub const KEY_ANVIL_CHEAP_RENAME: &str = "anvil.cheap_rename";
+pub const KEY_ANVIL_MAX_REPAIR_PENALTY: &str = "anvil.max_repair_penalty";
+
 pub const SNEAK_MODE_OPTIONS: [&str; 3] = [
     "horizon_qol.setting.tree_felling.sneak_mode.invert",
     "horizon_qol.setting.tree_felling.sneak_mode.require",
@@ -178,6 +183,11 @@ pub const DEFAULT_BONEMEAL_CACTUS: bool = true;
 pub const DEFAULT_BONEMEAL_NETHER_WART: bool = true;
 pub const DEFAULT_BONEMEAL_REPLICATE_FLOWERS: bool = true;
 pub const DEFAULT_BONEMEAL_MAX_COLUMN_HEIGHT: f64 = 3.0;
+
+pub const DEFAULT_ANVIL_ENABLED: bool = true;
+pub const DEFAULT_ANVIL_MAX_COST: f64 = 39.0;
+pub const DEFAULT_ANVIL_CHEAP_RENAME: bool = true;
+pub const DEFAULT_ANVIL_MAX_REPAIR_PENALTY: f64 = 15.0;
 
 /// Controls how Sneak interacts with tree felling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -277,6 +287,10 @@ pub struct RuntimeSettings {
     pub bonemeal_nether_wart: bool,
     pub bonemeal_replicate_flowers: bool,
     pub bonemeal_max_column_height: u32,
+    pub anvil_enabled: bool,
+    pub anvil_max_cost: i32,
+    pub anvil_cheap_rename: bool,
+    pub anvil_max_repair_penalty: i32,
 }
 
 impl Default for RuntimeSettings {
@@ -340,6 +354,10 @@ impl Default for RuntimeSettings {
             bonemeal_nether_wart: DEFAULT_BONEMEAL_NETHER_WART,
             bonemeal_replicate_flowers: DEFAULT_BONEMEAL_REPLICATE_FLOWERS,
             bonemeal_max_column_height: DEFAULT_BONEMEAL_MAX_COLUMN_HEIGHT as u32,
+            anvil_enabled: DEFAULT_ANVIL_ENABLED,
+            anvil_max_cost: DEFAULT_ANVIL_MAX_COST as i32,
+            anvil_cheap_rename: DEFAULT_ANVIL_CHEAP_RENAME,
+            anvil_max_repair_penalty: DEFAULT_ANVIL_MAX_REPAIR_PENALTY as i32,
         }
     }
 }
@@ -608,6 +626,24 @@ impl RuntimeSettings {
                 DEFAULT_BONEMEAL_MAX_COLUMN_HEIGHT,
             )
             .round() as u32,
+            anvil_enabled: read_bool(&get, KEY_ANVIL_ENABLED, DEFAULT_ANVIL_ENABLED),
+            anvil_max_cost: read_f64_clamped(
+                &get,
+                KEY_ANVIL_MAX_COST,
+                10.0,
+                39.0,
+                DEFAULT_ANVIL_MAX_COST,
+            )
+            .round() as i32,
+            anvil_cheap_rename: read_bool(&get, KEY_ANVIL_CHEAP_RENAME, DEFAULT_ANVIL_CHEAP_RENAME),
+            anvil_max_repair_penalty: read_f64_clamped(
+                &get,
+                KEY_ANVIL_MAX_REPAIR_PENALTY,
+                0.0,
+                31.0,
+                DEFAULT_ANVIL_MAX_REPAIR_PENALTY,
+            )
+            .round() as i32,
         }
     }
 }
@@ -768,6 +804,18 @@ pub fn build_setting_specs() -> Vec<BuiltSettingSpec> {
             DEFAULT_BONEMEAL_MAX_COLUMN_HEIGHT,
         );
     });
+    builder.group("anvil", |group| {
+        group.toggle("enabled", DEFAULT_ANVIL_ENABLED);
+        group.range("max_cost", 10.0, 39.0, 1.0, DEFAULT_ANVIL_MAX_COST);
+        group.toggle("cheap_rename", DEFAULT_ANVIL_CHEAP_RENAME);
+        group.range(
+            "max_repair_penalty",
+            0.0,
+            31.0,
+            1.0,
+            DEFAULT_ANVIL_MAX_REPAIR_PENALTY,
+        );
+    });
     builder.build()
 }
 
@@ -796,7 +844,7 @@ mod tests {
     #[test]
     fn all_setting_specs_are_valid() {
         let specs = build_setting_specs();
-        assert_eq!(specs.len(), 58);
+        assert_eq!(specs.len(), 62);
         for built in specs {
             built
                 .spec
@@ -884,6 +932,10 @@ mod tests {
         assert!(defaults.bonemeal_nether_wart);
         assert!(defaults.bonemeal_replicate_flowers);
         assert_eq!(defaults.bonemeal_max_column_height, 3);
+        assert!(defaults.anvil_enabled);
+        assert_eq!(defaults.anvil_max_cost, 39);
+        assert!(defaults.anvil_cheap_rename);
+        assert_eq!(defaults.anvil_max_repair_penalty, 15);
 
         let specs = build_setting_specs();
         let sneak_spec = specs
