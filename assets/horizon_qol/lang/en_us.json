@@ -129,5 +129,18 @@
   "horizon_qol.setting.farmland.mode.players": "Always Protect Players",
   "horizon_qol.setting.farmland.mode.always": "Always Protect Everyone",
   "horizon_qol.setting.farmland.protect_from_mobs": "Protect From Mobs",
-  "horizon_qol.setting.farmland.protect_from_mobs.tooltip": "Stop mobs from trampling farmland even when player mode is Feather Falling or Players."
+  "horizon_qol.setting.farmland.protect_from_mobs.tooltip": "Stop mobs from trampling farmland even when player mode is Feather Falling or Players.",
+  "horizon_qol.setting.bonemeal": "Expanded Bonemeal",
+  "horizon_qol.setting.bonemeal.enabled": "Enable Expanded Bonemeal",
+  "horizon_qol.setting.bonemeal.enabled.tooltip": "Allow bonemeal to grow Sugar Cane, Cactus, and Nether Wart, and duplicate small flowers and lily pads.",
+  "horizon_qol.setting.bonemeal.sugar_cane": "Grow Sugar Cane",
+  "horizon_qol.setting.bonemeal.sugar_cane.tooltip": "Grow sugar cane columns upward when bonemealed.",
+  "horizon_qol.setting.bonemeal.cactus": "Grow Cactus",
+  "horizon_qol.setting.bonemeal.cactus.tooltip": "Grow cactus columns upward when bonemealed.",
+  "horizon_qol.setting.bonemeal.nether_wart": "Grow Nether Wart",
+  "horizon_qol.setting.bonemeal.nether_wart.tooltip": "Advance Nether Wart growth stages when bonemealed.",
+  "horizon_qol.setting.bonemeal.replicate_flowers": "Replicate Small Flowers & Lily Pads",
+  "horizon_qol.setting.bonemeal.replicate_flowers.tooltip": "Drop a copy of bonemealed small flowers or lily pads.",
+  "horizon_qol.setting.bonemeal.max_column_height": "Max Column Height",
+  "horizon_qol.setting.bonemeal.max_column_height.tooltip": "Maximum height that bonemealed Sugar Cane and Cactus can reach."
 }

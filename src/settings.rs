@@ -77,6 +77,13 @@ pub const KEY_FARMLAND_ENABLED: &str = "farmland.enabled";
 pub const KEY_FARMLAND_MODE: &str = "farmland.mode";
 pub const KEY_FARMLAND_PROTECT_MOBS: &str = "farmland.protect_from_mobs";
 
+pub const KEY_BONEMEAL_ENABLED: &str = "bonemeal.enabled";
+pub const KEY_BONEMEAL_SUGAR_CANE: &str = "bonemeal.sugar_cane";
+pub const KEY_BONEMEAL_CACTUS: &str = "bonemeal.cactus";
+pub const KEY_BONEMEAL_NETHER_WART: &str = "bonemeal.nether_wart";
+pub const KEY_BONEMEAL_REPLICATE_FLOWERS: &str = "bonemeal.replicate_flowers";
+pub const KEY_BONEMEAL_MAX_COLUMN_HEIGHT: &str = "bonemeal.max_column_height";
+
 pub const SNEAK_MODE_OPTIONS: [&str; 3] = [
     "horizon_qol.setting.tree_felling.sneak_mode.invert",
     "horizon_qol.setting.tree_felling.sneak_mode.require",
@@ -164,6 +171,13 @@ pub const DEFAULT_PET_PROTECTION_VILLAGERS: bool = true;
 pub const DEFAULT_FARMLAND_ENABLED: bool = true;
 pub const DEFAULT_FARMLAND_MODE: FarmlandMode = FarmlandMode::FeatherFalling;
 pub const DEFAULT_FARMLAND_PROTECT_MOBS: bool = true;
+
+pub const DEFAULT_BONEMEAL_ENABLED: bool = true;
+pub const DEFAULT_BONEMEAL_SUGAR_CANE: bool = true;
+pub const DEFAULT_BONEMEAL_CACTUS: bool = true;
+pub const DEFAULT_BONEMEAL_NETHER_WART: bool = true;
+pub const DEFAULT_BONEMEAL_REPLICATE_FLOWERS: bool = true;
+pub const DEFAULT_BONEMEAL_MAX_COLUMN_HEIGHT: f64 = 3.0;
 
 /// Controls how Sneak interacts with tree felling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -257,6 +271,12 @@ pub struct RuntimeSettings {
     pub farmland_enabled: bool,
     pub farmland_mode: FarmlandMode,
     pub farmland_protect_from_mobs: bool,
+    pub bonemeal_enabled: bool,
+    pub bonemeal_sugar_cane: bool,
+    pub bonemeal_cactus: bool,
+    pub bonemeal_nether_wart: bool,
+    pub bonemeal_replicate_flowers: bool,
+    pub bonemeal_max_column_height: u32,
 }
 
 impl Default for RuntimeSettings {
@@ -314,6 +334,12 @@ impl Default for RuntimeSettings {
             farmland_enabled: DEFAULT_FARMLAND_ENABLED,
             farmland_mode: DEFAULT_FARMLAND_MODE,
             farmland_protect_from_mobs: DEFAULT_FARMLAND_PROTECT_MOBS,
+            bonemeal_enabled: DEFAULT_BONEMEAL_ENABLED,
+            bonemeal_sugar_cane: DEFAULT_BONEMEAL_SUGAR_CANE,
+            bonemeal_cactus: DEFAULT_BONEMEAL_CACTUS,
+            bonemeal_nether_wart: DEFAULT_BONEMEAL_NETHER_WART,
+            bonemeal_replicate_flowers: DEFAULT_BONEMEAL_REPLICATE_FLOWERS,
+            bonemeal_max_column_height: DEFAULT_BONEMEAL_MAX_COLUMN_HEIGHT as u32,
         }
     }
 }
@@ -557,6 +583,31 @@ impl RuntimeSettings {
                 KEY_FARMLAND_PROTECT_MOBS,
                 DEFAULT_FARMLAND_PROTECT_MOBS,
             ),
+            bonemeal_enabled: read_bool(&get, KEY_BONEMEAL_ENABLED, DEFAULT_BONEMEAL_ENABLED),
+            bonemeal_sugar_cane: read_bool(
+                &get,
+                KEY_BONEMEAL_SUGAR_CANE,
+                DEFAULT_BONEMEAL_SUGAR_CANE,
+            ),
+            bonemeal_cactus: read_bool(&get, KEY_BONEMEAL_CACTUS, DEFAULT_BONEMEAL_CACTUS),
+            bonemeal_nether_wart: read_bool(
+                &get,
+                KEY_BONEMEAL_NETHER_WART,
+                DEFAULT_BONEMEAL_NETHER_WART,
+            ),
+            bonemeal_replicate_flowers: read_bool(
+                &get,
+                KEY_BONEMEAL_REPLICATE_FLOWERS,
+                DEFAULT_BONEMEAL_REPLICATE_FLOWERS,
+            ),
+            bonemeal_max_column_height: read_f64_clamped(
+                &get,
+                KEY_BONEMEAL_MAX_COLUMN_HEIGHT,
+                3.0,
+                16.0,
+                DEFAULT_BONEMEAL_MAX_COLUMN_HEIGHT,
+            )
+            .round() as u32,
         }
     }
 }
@@ -703,6 +754,20 @@ pub fn build_setting_specs() -> Vec<BuiltSettingSpec> {
         );
         group.toggle("protect_from_mobs", DEFAULT_FARMLAND_PROTECT_MOBS);
     });
+    builder.group("bonemeal", |group| {
+        group.toggle("enabled", DEFAULT_BONEMEAL_ENABLED);
+        group.toggle("sugar_cane", DEFAULT_BONEMEAL_SUGAR_CANE);
+        group.toggle("cactus", DEFAULT_BONEMEAL_CACTUS);
+        group.toggle("nether_wart", DEFAULT_BONEMEAL_NETHER_WART);
+        group.toggle("replicate_flowers", DEFAULT_BONEMEAL_REPLICATE_FLOWERS);
+        group.range(
+            "max_column_height",
+            3.0,
+            16.0,
+            1.0,
+            DEFAULT_BONEMEAL_MAX_COLUMN_HEIGHT,
+        );
+    });
     builder.build()
 }
 
@@ -731,7 +796,7 @@ mod tests {
     #[test]
     fn all_setting_specs_are_valid() {
         let specs = build_setting_specs();
-        assert_eq!(specs.len(), 52);
+        assert_eq!(specs.len(), 58);
         for built in specs {
             built
                 .spec
@@ -813,6 +878,12 @@ mod tests {
         assert!(defaults.farmland_enabled);
         assert_eq!(defaults.farmland_mode, FarmlandMode::FeatherFalling);
         assert!(defaults.farmland_protect_from_mobs);
+        assert!(defaults.bonemeal_enabled);
+        assert!(defaults.bonemeal_sugar_cane);
+        assert!(defaults.bonemeal_cactus);
+        assert!(defaults.bonemeal_nether_wart);
+        assert!(defaults.bonemeal_replicate_flowers);
+        assert_eq!(defaults.bonemeal_max_column_height, 3);
 
         let specs = build_setting_specs();
         let sneak_spec = specs

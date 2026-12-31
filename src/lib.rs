@@ -12,6 +12,7 @@
 //!   sinuous, branching, intertwining veins while preserving original spawning Y-levels.
 
 mod auto_smelt;
+mod bonemeal;
 mod death_recovery;
 mod farmland;
 mod grindstone;
@@ -32,15 +33,19 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use mod_api::{
     self, AttackEntityEvent, BiomeModifierOperation, BiomeSelector, BlockDropsEvent, BlockKey,
-    BlockState, BreakBlockEvent, DimensionKey, EntityMobGriefingEvent, EntityRef,
-    FarmlandTrampleEvent, Flow, GameMode, GrindstonePlaceEvent, GrindstoneTakeEvent, Hooks, Host,
-    HostBlockStates, HostSide, Identifier, ItemExpireEvent, ItemKey, ItemStack, LevelHost,
-    LevelLoadEvent, LevelRef, LevelTickPostEvent, LivingDropsEvent, LoopContext, PlayerDiedEvent,
-    PlayerInventoryChangedEvent, PlayerLoggedOutEvent, PlayerRef, PlayerRespawnedEvent, Registrar,
-    RegistrationContext, ServerHost, TagsUpdatedEvent, Text,
+    BlockState, BonemealEvent, BreakBlockEvent, Compound, DimensionKey, EntityMobGriefingEvent,
+    EntityRef, FarmlandTrampleEvent, Flow, GameMode, GrindstonePlaceEvent, GrindstoneTakeEvent,
+    Hooks, Host, HostBlockStates, HostSide, Identifier, ItemExpireEvent, ItemKey, ItemStack,
+    LevelHost, LevelLoadEvent, LevelRef, LevelTickPostEvent, LivingDropsEvent, LoopContext,
+    PlayerDiedEvent, PlayerInventoryChangedEvent, PlayerLoggedOutEvent, PlayerRef,
+    PlayerRespawnedEvent, Registrar, RegistrationContext, ServerHost, Tag, TagsUpdatedEvent, Text,
 };
 
 use crate::auto_smelt::AutoSmeltCache;
+use crate::bonemeal::{
+    BonemealPolicy, BonemealTarget, can_grow_column, classify_bonemeal_target, consume_bonemeal,
+    next_nether_wart_age,
+};
 use crate::death_recovery::{apply_to_death_drops, format_death_message};
 use crate::farmland::{FarmlandPolicy, feather_falling_level_from_boots, should_cancel_trample};
 use crate::grindstone::{
@@ -726,6 +731,109 @@ impl Hooks for HorizonQol {
         Flow::Continue
     }
 
+    fn bonemeal(&self, side: HostSide, event: &mut BonemealEvent<'_>) -> Flow {
+        let HostSide::Server(host) = side else {
+            return Flow::Continue;
+        };
+        let settings = self.refresh_settings(host);
+        let policy = BonemealPolicy {
+            enabled: settings.bonemeal_enabled,
+            sugar_cane: settings.bonemeal_sugar_cane,
+            cactus: settings.bonemeal_cactus,
+            nether_wart: settings.bonemeal_nether_wart,
+            replicate_flowers: settings.bonemeal_replicate_flowers,
+            max_column_height: settings.bonemeal_max_column_height,
+        };
+        if !policy.enabled || event.valid_bonemeal_target {
+            return Flow::Continue;
+        }
+        let player = event.player.and_then(|u| host.player(u));
+        let is_creative = player
+            .and_then(|p| p.game_mode(host))
+            .is_some_and(|m| m == GameMode::Creative);
+        let Some(level) = player
+            .and_then(|p| p.level(host))
+            .or_else(|| host.level(host.dimension()))
+        else {
+            return Flow::Continue;
+        };
+        let pos = [event.pos.x, event.pos.y, event.pos.z];
+        let Some(block_key) = level.block(host, pos) else {
+            return Flow::Continue;
+        };
+        let block_id = block_key.id(host);
+        let in_small_flowers = is_in_tag(host, block_key, "minecraft:small_flowers");
+        let Some(target) = classify_bonemeal_target(&block_id, in_small_flowers, policy) else {
+            return Flow::Continue;
+        };
+
+        let applied = match target {
+            BonemealTarget::ColumnPlant => {
+                let mut bottom_y = pos[1];
+                while bottom_y > pos[1] - policy.max_column_height as i32
+                    && level.block(host, [pos[0], bottom_y - 1, pos[2]]) == Some(block_key)
+                {
+                    bottom_y -= 1;
+                }
+                let mut top_y = pos[1];
+                while top_y < pos[1] + policy.max_column_height as i32
+                    && level.block(host, [pos[0], top_y + 1, pos[2]]) == Some(block_key)
+                {
+                    top_y += 1;
+                }
+                let height = (top_y - bottom_y + 1).max(0) as u32;
+                let above = [pos[0], top_y + 1, pos[2]];
+                let above_is_air = level
+                    .block_state(host, above)
+                    .and_then(|state| host.block_states().is_air(state))
+                    .unwrap_or(false);
+                if can_grow_column(height, policy.max_column_height, above_is_air)
+                    && let Some(default_state) = host.block_state_default(block_key)
+                {
+                    level
+                        .place_block(host, above, default_state, true)
+                        .unwrap_or(false)
+                } else {
+                    false
+                }
+            }
+            BonemealTarget::NetherWart => {
+                let current_age = level
+                    .block_property(host, pos, "age")
+                    .and_then(|raw| raw.parse::<u32>().ok())
+                    .unwrap_or(3);
+                if let Some(next_age) = next_nether_wart_age(current_age)
+                    && let Some(state) = level.block_state(host, pos)
+                    && let Some(next_state) =
+                        with_block_state_property(host, state, "age", &next_age.to_string())
+                {
+                    level
+                        .place_block(host, pos, next_state, false)
+                        .unwrap_or(false)
+                } else {
+                    false
+                }
+            }
+            BonemealTarget::ReplicableFlower => {
+                if let Some(item_key) = host.block_item(block_key)
+                    && let Some(stack) = ItemStack::new(item_key, 1)
+                {
+                    level.pop_resource(host, pos, stack).is_ok()
+                } else {
+                    false
+                }
+            }
+        };
+
+        if applied {
+            consume_bonemeal(event.stack, is_creative);
+            event.successful = true;
+            event.cancelled = true;
+            return Flow::Cancel;
+        }
+        Flow::Continue
+    }
+
     fn grindstone_place(
         &self,
         host: &mut dyn ServerHost,
@@ -883,6 +991,23 @@ impl Hooks for HorizonQol {
             }
         }
     }
+}
+
+fn with_block_state_property(
+    host: &dyn ServerHost,
+    state: BlockState,
+    key: &str,
+    value: &str,
+) -> Option<BlockState> {
+    let mut nbt = host.block_state_nbt(state)?;
+    let props_key = "Properties".into();
+    let mut props = match nbt.remove(&props_key) {
+        Some(Tag::Compound(existing)) => existing,
+        _ => Compound::new(),
+    };
+    props.insert(key.into(), Tag::String(value.into()));
+    nbt.insert(props_key, Tag::Compound(props));
+    host.block_state_from_nbt(&nbt)
 }
 
 fn held_main_hand_stack(host: &dyn ServerHost, player: PlayerRef) -> Option<ItemStack> {
