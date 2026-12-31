@@ -63,5 +63,20 @@
   "horizon_qol.setting.auto_smelt.award_xp": "Award Smelting XP",
   "horizon_qol.setting.auto_smelt.award_xp.tooltip": "Grant smelting recipe XP (including accumulated fractional XP) when Auto-Smelt converts drops.",
   "horizon_qol.setting.auto_smelt.respect_fortune": "Allow Fortune Synergy",
-  "horizon_qol.setting.auto_smelt.respect_fortune.tooltip": "When enabled, Fortune-multiplied drops are all smelted; when disabled, Fortune tools smelt at most 1 item per drop stack."
+  "horizon_qol.setting.auto_smelt.respect_fortune.tooltip": "When enabled, Fortune-multiplied drops are all smelted; when disabled, Fortune tools smelt at most 1 item per drop stack.",
+  "horizon_qol.setting.mob_griefing": "Mob Griefing Controls",
+  "horizon_qol.setting.mob_griefing.enabled": "Enable Mob Griefing Controls",
+  "horizon_qol.setting.mob_griefing.enabled.tooltip": "Apply per-mob griefing rules without breaking villager farming, sheep grazing, allays, or piglins.",
+  "horizon_qol.setting.mob_griefing.prevent_creeper": "Prevent Creeper Block Damage",
+  "horizon_qol.setting.mob_griefing.prevent_creeper.tooltip": "Stop creeper explosions from destroying blocks while keeping player damage and knockback.",
+  "horizon_qol.setting.mob_griefing.prevent_enderman": "Prevent Enderman Block Pickup",
+  "horizon_qol.setting.mob_griefing.prevent_enderman.tooltip": "Stop endermen from picking up or placing blocks.",
+  "horizon_qol.setting.mob_griefing.prevent_ghast": "Prevent Ghast Fireball Damage",
+  "horizon_qol.setting.mob_griefing.prevent_ghast.tooltip": "Stop ghast fireballs from destroying blocks while keeping entity damage.",
+  "horizon_qol.setting.mob_griefing.prevent_wither": "Prevent Wither Block Damage",
+  "horizon_qol.setting.mob_griefing.prevent_wither.tooltip": "Stop withers and wither skulls from breaking blocks.",
+  "horizon_qol.setting.mob_griefing.prevent_silverfish": "Prevent Silverfish Stone Infestation",
+  "horizon_qol.setting.mob_griefing.prevent_silverfish.tooltip": "Stop silverfish from entering or breaking stone blocks.",
+  "horizon_qol.setting.mob_griefing.prevent_zombie_doors": "Prevent Zombie Door Breaking",
+  "horizon_qol.setting.mob_griefing.prevent_zombie_doors.tooltip": "Stop zombies and related mobs from breaking doors and griefing."
 }

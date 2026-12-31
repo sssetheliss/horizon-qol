@@ -42,6 +42,14 @@ pub const KEY_AUTO_SMELT_ENABLED: &str = "auto_smelt.enabled";
 pub const KEY_AUTO_SMELT_AWARD_XP: &str = "auto_smelt.award_xp";
 pub const KEY_AUTO_SMELT_RESPECT_FORTUNE: &str = "auto_smelt.respect_fortune";
 
+pub const KEY_MOB_GRIEFING_ENABLED: &str = "mob_griefing.enabled";
+pub const KEY_MOB_GRIEFING_PREVENT_CREEPER: &str = "mob_griefing.prevent_creeper";
+pub const KEY_MOB_GRIEFING_PREVENT_ENDERMAN: &str = "mob_griefing.prevent_enderman";
+pub const KEY_MOB_GRIEFING_PREVENT_GHAST: &str = "mob_griefing.prevent_ghast";
+pub const KEY_MOB_GRIEFING_PREVENT_WITHER: &str = "mob_griefing.prevent_wither";
+pub const KEY_MOB_GRIEFING_PREVENT_SILVERFISH: &str = "mob_griefing.prevent_silverfish";
+pub const KEY_MOB_GRIEFING_PREVENT_ZOMBIE_DOORS: &str = "mob_griefing.prevent_zombie_doors";
+
 pub const SNEAK_MODE_OPTIONS: [&str; 3] = [
     "horizon_qol.setting.tree_felling.sneak_mode.invert",
     "horizon_qol.setting.tree_felling.sneak_mode.require",
@@ -80,6 +88,14 @@ pub const DEFAULT_ORE_VEINS_MATCH_ORE_SUFFIX: bool = true;
 pub const DEFAULT_AUTO_SMELT_ENABLED: bool = true;
 pub const DEFAULT_AUTO_SMELT_AWARD_XP: bool = true;
 pub const DEFAULT_AUTO_SMELT_RESPECT_FORTUNE: bool = true;
+
+pub const DEFAULT_MOB_GRIEFING_ENABLED: bool = true;
+pub const DEFAULT_MOB_GRIEFING_PREVENT_CREEPER: bool = true;
+pub const DEFAULT_MOB_GRIEFING_PREVENT_ENDERMAN: bool = true;
+pub const DEFAULT_MOB_GRIEFING_PREVENT_GHAST: bool = false;
+pub const DEFAULT_MOB_GRIEFING_PREVENT_WITHER: bool = false;
+pub const DEFAULT_MOB_GRIEFING_PREVENT_SILVERFISH: bool = false;
+pub const DEFAULT_MOB_GRIEFING_PREVENT_ZOMBIE_DOORS: bool = false;
 
 /// Controls how Sneak interacts with tree felling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -148,6 +164,13 @@ pub struct RuntimeSettings {
     pub auto_smelt_enabled: bool,
     pub auto_smelt_award_xp: bool,
     pub auto_smelt_respect_fortune: bool,
+    pub mob_griefing_enabled: bool,
+    pub mob_griefing_prevent_creeper: bool,
+    pub mob_griefing_prevent_enderman: bool,
+    pub mob_griefing_prevent_ghast: bool,
+    pub mob_griefing_prevent_wither: bool,
+    pub mob_griefing_prevent_silverfish: bool,
+    pub mob_griefing_prevent_zombie_doors: bool,
 }
 
 impl Default for RuntimeSettings {
@@ -180,6 +203,13 @@ impl Default for RuntimeSettings {
             auto_smelt_enabled: DEFAULT_AUTO_SMELT_ENABLED,
             auto_smelt_award_xp: DEFAULT_AUTO_SMELT_AWARD_XP,
             auto_smelt_respect_fortune: DEFAULT_AUTO_SMELT_RESPECT_FORTUNE,
+            mob_griefing_enabled: DEFAULT_MOB_GRIEFING_ENABLED,
+            mob_griefing_prevent_creeper: DEFAULT_MOB_GRIEFING_PREVENT_CREEPER,
+            mob_griefing_prevent_enderman: DEFAULT_MOB_GRIEFING_PREVENT_ENDERMAN,
+            mob_griefing_prevent_ghast: DEFAULT_MOB_GRIEFING_PREVENT_GHAST,
+            mob_griefing_prevent_wither: DEFAULT_MOB_GRIEFING_PREVENT_WITHER,
+            mob_griefing_prevent_silverfish: DEFAULT_MOB_GRIEFING_PREVENT_SILVERFISH,
+            mob_griefing_prevent_zombie_doors: DEFAULT_MOB_GRIEFING_PREVENT_ZOMBIE_DOORS,
         }
     }
 }
@@ -191,7 +221,6 @@ impl RuntimeSettings {
     }
 
     /// Reads all mod settings from a read-only `Host`, falling back to defaults.
-    #[allow(dead_code)]
     pub fn read_host(host: &dyn Host) -> Self {
         Self::read_with(|key| host.setting(MOD_ID, key))
     }
@@ -314,6 +343,41 @@ impl RuntimeSettings {
                 KEY_AUTO_SMELT_RESPECT_FORTUNE,
                 DEFAULT_AUTO_SMELT_RESPECT_FORTUNE,
             ),
+            mob_griefing_enabled: read_bool(
+                &get,
+                KEY_MOB_GRIEFING_ENABLED,
+                DEFAULT_MOB_GRIEFING_ENABLED,
+            ),
+            mob_griefing_prevent_creeper: read_bool(
+                &get,
+                KEY_MOB_GRIEFING_PREVENT_CREEPER,
+                DEFAULT_MOB_GRIEFING_PREVENT_CREEPER,
+            ),
+            mob_griefing_prevent_enderman: read_bool(
+                &get,
+                KEY_MOB_GRIEFING_PREVENT_ENDERMAN,
+                DEFAULT_MOB_GRIEFING_PREVENT_ENDERMAN,
+            ),
+            mob_griefing_prevent_ghast: read_bool(
+                &get,
+                KEY_MOB_GRIEFING_PREVENT_GHAST,
+                DEFAULT_MOB_GRIEFING_PREVENT_GHAST,
+            ),
+            mob_griefing_prevent_wither: read_bool(
+                &get,
+                KEY_MOB_GRIEFING_PREVENT_WITHER,
+                DEFAULT_MOB_GRIEFING_PREVENT_WITHER,
+            ),
+            mob_griefing_prevent_silverfish: read_bool(
+                &get,
+                KEY_MOB_GRIEFING_PREVENT_SILVERFISH,
+                DEFAULT_MOB_GRIEFING_PREVENT_SILVERFISH,
+            ),
+            mob_griefing_prevent_zombie_doors: read_bool(
+                &get,
+                KEY_MOB_GRIEFING_PREVENT_ZOMBIE_DOORS,
+                DEFAULT_MOB_GRIEFING_PREVENT_ZOMBIE_DOORS,
+            ),
         }
     }
 }
@@ -399,6 +463,21 @@ pub fn build_setting_specs() -> Vec<BuiltSettingSpec> {
         group.toggle("award_xp", DEFAULT_AUTO_SMELT_AWARD_XP);
         group.toggle("respect_fortune", DEFAULT_AUTO_SMELT_RESPECT_FORTUNE);
     });
+    builder.group("mob_griefing", |group| {
+        group.toggle("enabled", DEFAULT_MOB_GRIEFING_ENABLED);
+        group.toggle("prevent_creeper", DEFAULT_MOB_GRIEFING_PREVENT_CREEPER);
+        group.toggle("prevent_enderman", DEFAULT_MOB_GRIEFING_PREVENT_ENDERMAN);
+        group.toggle("prevent_ghast", DEFAULT_MOB_GRIEFING_PREVENT_GHAST);
+        group.toggle("prevent_wither", DEFAULT_MOB_GRIEFING_PREVENT_WITHER);
+        group.toggle(
+            "prevent_silverfish",
+            DEFAULT_MOB_GRIEFING_PREVENT_SILVERFISH,
+        );
+        group.toggle(
+            "prevent_zombie_doors",
+            DEFAULT_MOB_GRIEFING_PREVENT_ZOMBIE_DOORS,
+        );
+    });
     builder.build()
 }
 
@@ -427,7 +506,7 @@ mod tests {
     #[test]
     fn all_setting_specs_are_valid() {
         let specs = build_setting_specs();
-        assert_eq!(specs.len(), 27);
+        assert_eq!(specs.len(), 34);
         for built in specs {
             built
                 .spec
@@ -481,6 +560,13 @@ mod tests {
         assert!(defaults.auto_smelt_enabled);
         assert!(defaults.auto_smelt_award_xp);
         assert!(defaults.auto_smelt_respect_fortune);
+        assert!(defaults.mob_griefing_enabled);
+        assert!(defaults.mob_griefing_prevent_creeper);
+        assert!(defaults.mob_griefing_prevent_enderman);
+        assert!(!defaults.mob_griefing_prevent_ghast);
+        assert!(!defaults.mob_griefing_prevent_wither);
+        assert!(!defaults.mob_griefing_prevent_silverfish);
+        assert!(!defaults.mob_griefing_prevent_zombie_doors);
 
         let specs = build_setting_specs();
         let sneak_spec = specs

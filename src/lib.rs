@@ -13,6 +13,7 @@
 
 mod auto_smelt;
 mod leaf_decay;
+mod mob_griefing;
 mod ore_veins;
 mod ores;
 mod replant;
@@ -26,13 +27,15 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use mod_api::{
     self, BiomeModifierOperation, BiomeSelector, BlockDropsEvent, BlockKey, BlockState,
-    BreakBlockEvent, DimensionKey, EntityRef, Flow, GameMode, Hooks, HostBlockStates, HostSide,
-    Identifier, ItemExpireEvent, ItemKey, ItemStack, LevelHost, LevelLoadEvent, LevelRef,
-    LevelTickPostEvent, PlayerRef, Registrar, RegistrationContext, ServerHost, TagsUpdatedEvent,
+    BreakBlockEvent, DimensionKey, EntityMobGriefingEvent, EntityRef, Flow, GameMode, Hooks, Host,
+    HostBlockStates, HostSide, Identifier, ItemExpireEvent, ItemKey, ItemStack, LevelHost,
+    LevelLoadEvent, LevelRef, LevelTickPostEvent, PlayerRef, Registrar, RegistrationContext,
+    ServerHost, TagsUpdatedEvent,
 };
 
 use crate::auto_smelt::AutoSmeltCache;
 use crate::leaf_decay::LevelDecayQueue;
+use crate::mob_griefing::{MobGriefingPolicy, should_prevent_griefing};
 use crate::ore_veins::{OreVeinFeature, OreVeinsSharedState};
 use crate::ores::{
     TAG_C_ORES, TAG_CUSTOM_ORES, TAG_FORGE_ORES, TAG_ORE_BLACKLIST, VANILLA_ORE_TAGS,
@@ -499,6 +502,32 @@ impl Hooks for HorizonQol {
         }
         if let Some(state) = host.block_state_default(block_key) {
             let _ = level.place_block(host, pos, state, false);
+        }
+    }
+
+    fn entity_mob_griefing(&self, host: &dyn Host, event: &mut EntityMobGriefingEvent) {
+        if !event.can_grief {
+            return;
+        }
+        let settings = RuntimeSettings::read_host(host);
+        let policy = MobGriefingPolicy {
+            enabled: settings.mob_griefing_enabled,
+            prevent_creeper: settings.mob_griefing_prevent_creeper,
+            prevent_enderman: settings.mob_griefing_prevent_enderman,
+            prevent_ghast: settings.mob_griefing_prevent_ghast,
+            prevent_wither: settings.mob_griefing_prevent_wither,
+            prevent_silverfish: settings.mob_griefing_prevent_silverfish,
+            prevent_zombie_doors: settings.mob_griefing_prevent_zombie_doors,
+        };
+        if !policy.enabled {
+            return;
+        }
+        let Some(kind) = event.entity.kind(host) else {
+            return;
+        };
+        let kind_id = kind.id(host);
+        if should_prevent_griefing(&kind_id, policy) {
+            event.can_grief = false;
         }
     }
 
