@@ -86,8 +86,33 @@ Or add the GitHub repository URL via the launcher's **Add from source** option (
 ## Publishing to `horizon-mods`
 
 1. Run `cargo horizon-mod check target/horizon-mod/horizon_qol.hmod`.
-2. Attach `horizon_qol-<version>.hmod` to a GitHub Release on this repository.
-3. Open a pull request on [horizon-rust/horizon-mods](https://github.com/horizon-rust/horizon-mods) adding `mods/horizon_qol.toml` with the version, filename, and SHA-256 hash.
+2. Attach `horizon_qol-<version>.hmod` and `horizon_qol-<version>.hmod.minisig` to a GitHub Release on this repository.
+3. Open a pull request on [horizon-rust/horizon-mods](https://github.com/horizon-rust/horizon-mods) updating `mods/horizon_qol.toml` with the version, filename, SHA-256 hash, minisign `key` (once), and each version's `signature` block from `<asset>.minisig`.
+
+### Release Signing (minisign)
+
+Releases are signed with Ed25519 [minisign](https://jedisct1.github.io/minisign/) keys (the format verified by the Horizon mod registry and launcher):
+
+- Public key file: `horizon_qol.pub` (key ID `DA848F6F52F0CEB4`)
+- Public key value: `RWS0zvBSb4+E2gT2nuCEXA0HHNdRJu2AlJvFLaEMl/IMYApzRrDGD2WE`
+
+Verify a downloaded release locally:
+
+```sh
+minisign -Vm horizon_qol-<version>.hmod -p horizon_qol.pub
+```
+
+#### GitHub Actions setup
+
+Under **Settings → Secrets and variables → Actions** in this repository, configure:
+
+- `MINISIGN_SECRET_KEY` (required): full contents of your minisign secret `.key` file (the base64 line alone is also accepted).
+- `MINISIGN_PASSWORD` (optional): passphrase for the secret key, if it is encrypted.
+
+Workflows:
+
+- **Automated releases (`.github/workflows/release.yml`)**: on `v*` tag pushes (or manual dispatch), builds, checks, signs with `tools/sign_hmod.py`, verifies with `cargo horizon-mod check --key --signature`, attaches both `.hmod` and `.hmod.minisig`, and includes the TOML `signature` block in the release notes.
+- **Retroactive signing (`.github/workflows/sign-release.yml`)**: manual **Sign Existing Release** workflow that downloads an already-published `.hmod` release asset, signs and verifies it without rebuilding or replacing the `.hmod`, uploads `<asset>.minisig`, and prints the TOML snippet in the job summary.
 
 ## License
 
