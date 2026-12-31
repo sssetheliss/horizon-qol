@@ -161,5 +161,14 @@
   "horizon_qol.setting.silk_extras.spawner.tooltip": "Allow Silk Touch tools to drop Spawners (awards 0 XP to prevent exploits).",
   "horizon_qol.setting.single_slab": "Single-Slab Breaking",
   "horizon_qol.setting.single_slab.enabled": "Enable Single-Slab Breaking",
-  "horizon_qol.setting.single_slab.enabled.tooltip": "Break only the aimed top or bottom half of double slabs when not sneaking."
+  "horizon_qol.setting.single_slab.enabled.tooltip": "Break only the aimed top or bottom half of double slabs when not sneaking.",
+  "horizon_qol.setting.xp_mending": "XP & Mending QoL",
+  "horizon_qol.setting.xp_mending.clump_orbs": "Clump XP Orbs",
+  "horizon_qol.setting.xp_mending.clump_orbs.tooltip": "Merge nearby XP orbs into single higher-value orbs to reduce entity lag.",
+  "horizon_qol.setting.xp_mending.xp_bottling": "Enchanting Table XP Bottling",
+  "horizon_qol.setting.xp_mending.xp_bottling.tooltip": "Sneak + right-click an Enchanting Table with a Glass Bottle to store XP in a Bottle o' Enchanting.",
+  "horizon_qol.setting.xp_mending.bottle_xp_cost": "XP Per Bottle",
+  "horizon_qol.setting.xp_mending.bottle_xp_cost.tooltip": "Experience points deducted when bottling a Bottle o' Enchanting (7-30).",
+  "horizon_qol.setting.xp_mending.mending_multiplier": "Mending Repair Multiplier",
+  "horizon_qol.setting.xp_mending.mending_multiplier.tooltip": "Scale Mending durability repaired per XP point consumed (1.0x-3.0x)."
 }

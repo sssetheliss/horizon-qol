@@ -28,6 +28,7 @@ mod silk_and_slabs;
 mod soulbound;
 mod tree;
 mod vein_mining;
+mod xp_mending;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -36,12 +37,13 @@ use std::sync::{Arc, Mutex, RwLock};
 use mod_api::{
     self, AnvilUpdateEvent, AttackEntityEvent, BiomeModifierOperation, BiomeSelector,
     BlockDropsEvent, BlockKey, BlockState, BonemealEvent, BreakBlockEvent, Compound, DimensionKey,
-    EntityMobGriefingEvent, EntityRef, EquipmentSlot, FarmlandTrampleEvent, Flow, GameMode,
-    GrindstonePlaceEvent, GrindstoneTakeEvent, Hooks, Host, HostBlockStates, HostSide, Identifier,
-    ItemExpireEvent, ItemKey, ItemStack, LevelHost, LevelLoadEvent, LevelRef, LevelTickPostEvent,
-    LivingDropsEvent, LoopContext, PlayerDiedEvent, PlayerInventoryChangedEvent,
+    EntityMobGriefingEvent, EntityRef, EquipmentSlot, ExperienceOrbMergeEvent,
+    FarmlandTrampleEvent, Flow, GameMode, GrindstonePlaceEvent, GrindstoneTakeEvent, Hand, Hooks,
+    Host, HostBlockStates, HostSide, Identifier, InteractionResult, ItemExpireEvent, ItemKey,
+    ItemStack, LevelHost, LevelLoadEvent, LevelRef, LevelTickPostEvent, LivingDropsEvent,
+    LoopContext, PlayerDiedEvent, PlayerInventoryChangedEvent, PlayerItemMendEvent,
     PlayerLoggedOutEvent, PlayerRef, PlayerRespawnedEvent, Registrar, RegistrationContext,
-    ServerHost, Tag, TagsUpdatedEvent, Text,
+    RightClickBlockEvent, ServerHost, Tag, TagsUpdatedEvent, Text,
 };
 
 use crate::anvil::{COMP_REPAIR_COST, adjust_anvil_cost, cap_repair_cost, is_pure_rename};
@@ -79,6 +81,9 @@ use crate::tree::{
 };
 use crate::vein_mining::{
     MAX_VEIN_SEARCH_RADIUS, collect_vein_ores, max_ores_for_level, vein_mining_level,
+};
+use crate::xp_mending::{
+    compute_clumped_orb, level_and_remainder_from_total, scale_mending_repair, spendable_xp,
 };
 
 #[derive(Default)]
@@ -902,6 +907,102 @@ impl Hooks for HorizonQol {
         }
         cap_repair_cost(&mut out, settings.anvil_max_repair_penalty);
         event.update.output = Some(out);
+        Flow::Continue
+    }
+
+    fn experience_orb_merge(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut ExperienceOrbMergeEvent<'_>,
+    ) -> Flow {
+        let settings = self.refresh_settings(host);
+        if !settings.xp_clump_orbs {
+            return Flow::Continue;
+        }
+        if let Some((value, count)) = compute_clumped_orb(
+            event.into_value,
+            event.into_count,
+            event.from_value,
+            event.from_count,
+        ) {
+            let _ = host.set_experience_orb(
+                event.dimension,
+                event.into,
+                Some(value),
+                Some(count),
+                None,
+            );
+        }
+        Flow::Continue
+    }
+
+    fn player_item_mend(&self, host: &mut dyn ServerHost, event: &mut PlayerItemMendEvent<'_>) {
+        let settings = self.refresh_settings(host);
+        if settings.mending_multiplier > 1.0 {
+            event.repair = scale_mending_repair(event.repair, settings.mending_multiplier);
+        }
+    }
+
+    fn right_click_block(&self, side: HostSide, event: &mut RightClickBlockEvent<'_>) -> Flow {
+        let HostSide::Server(host) = side else {
+            return Flow::Continue;
+        };
+        if event.click.hand != Hand::Main {
+            return Flow::Continue;
+        }
+        let settings = self.refresh_settings(host);
+        let Some(player) = host.player(event.click.player) else {
+            return Flow::Continue;
+        };
+        let Some(level) = player.level(host) else {
+            return Flow::Continue;
+        };
+        let pos = event.click.pos;
+        let is_sneaking = player.is_secondary_use_active(host) == Some(true);
+
+        if settings.xp_bottling
+            && is_sneaking
+            && let Some(block) = level.block(host, pos)
+            && block.id(host) == "minecraft:enchanting_table"
+            && let Some(held) = event.click.stack
+            && held.item().id(host) == "minecraft:glass_bottle"
+            && held.count() > 0
+        {
+            let is_creative = player.game_mode(host) == Some(GameMode::Creative);
+            if !is_creative {
+                let Some(xp) = player.experience(host) else {
+                    return Flow::Continue;
+                };
+                let current = spendable_xp(xp.level, xp.progress);
+                if current < settings.xp_bottle_cost {
+                    return Flow::Continue;
+                }
+                let (new_level, new_rem) =
+                    level_and_remainder_from_total(current - settings.xp_bottle_cost);
+                let _ = player.set_experience_levels(host, new_level);
+                let _ = player.set_experience_points(host, new_rem);
+                let next_bottles = if held.count() <= 1 {
+                    None
+                } else {
+                    let mut copy = held.clone();
+                    let _ = copy.set_count(held.count() - 1);
+                    Some(copy)
+                };
+                if let Some(living) = host.living(EntityRef::from(player)) {
+                    let _ = living.set_hand_item(host, event.click.hand, next_bottles);
+                }
+            }
+            if let Ok(xp_bottle_id) = Identifier::parse("minecraft:experience_bottle")
+                && let Some(xp_bottle_key) = host.item_key(&xp_bottle_id)
+                && let Some(xp_bottle) = ItemStack::new(xp_bottle_key, 1)
+                && player.give_stack(host, xp_bottle.clone()).is_err()
+            {
+                let _ = level.pop_resource(host, pos, xp_bottle);
+            }
+            *event.cancellation_result = InteractionResult::Success;
+            event.cancelled = true;
+            return Flow::Cancel;
+        }
         Flow::Continue
     }
 
