@@ -1,9 +1,9 @@
 [package]
 name = "mod-horizon-qol"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 license = "MIT"
-description = "Native Quality-of-Life mod for Horizon: tree felling, fast leaf decay, Vein Mining enchantment, and realistic ore veins."
+description = "Server-side Quality-of-Life mod for Horizon: tree felling & replanting, fast leaf decay, Vein Mining, Auto-Smelt, Soulbound, realistic ore veins, farming, protection, anvil/grindstone/XP QoL, smart sleep, auto-hotbar refill, synced doors, and click-through."
 
 [dependencies]
 horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
