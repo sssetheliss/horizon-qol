@@ -42,6 +42,9 @@ A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/
   - Mutually exclusive with Silk Touch (`#horizon_qol:exclusive_set/auto_smelt`); optional Fortune synergy (enabled by default).
   - Looks up live `minecraft:smelting` recipes dynamically at runtime (no hardcoded vanilla tables; works with modded ores and blocks automatically) and awards recipe XP with fractional accumulation.
   - Stacks seamlessly with **Vein Mining** and **Tree Felling** so bulk-mined drops smelt and merge at the origin block.
+- **Granular Mob Griefing Controls**
+  - Replaces vanilla's all-or-nothing `mobGriefing` game rule with individual toggles for Creepers (default on), Endermen (default on), Ghasts, Withers, Silverfish, and Zombies (`Hooks::entity_mob_griefing`).
+  - Preserves Creeper/Ghast player damage and knockback, and leaves villagers, sheep, allays, piglins, and foxes untouched.
 - **In-Game Settings**
   - All options are registered under **Options > Mods > Horizon QoL > Config** with English translations in `assets/horizon_qol/lang/en_us.json`.
 
