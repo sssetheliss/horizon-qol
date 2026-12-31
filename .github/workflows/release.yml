@@ -139,6 +139,28 @@ jobs:
             echo "lib_fp=$LIB_FP"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Install minisign
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends minisign
+
+      - name: Sign .hmod package with minisign
+        id: sign
+        env:
+          ASSET: ${{ steps.build.outputs.asset }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 tools/sign_hmod.py "$ASSET" \
+            --pubkey horizon_qol.pub \
+            --comment "Horizon QoL ${VERSION} package" \
+            --github-output
+          SIG_ASSET="${ASSET}.minisig"
+          PUBKEY="$(sed -n '2p' horizon_qol.pub | tr -d '\r')"
+          cargo horizon-mod check "$ASSET" --key "$PUBKEY" --signature "$SIG_ASSET"
+
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -148,6 +170,8 @@ jobs:
           HORIZON_REV: ${{ steps.meta.outputs.horizon_rev }}
           MIXINS_REV: ${{ steps.meta.outputs.mixins_rev }}
           ASSET: ${{ steps.build.outputs.asset }}
+          SIG_ASSET: ${{ steps.sign.outputs.sig_asset }}
+          PUBKEY: ${{ steps.sign.outputs.pubkey }}
           SHA256: ${{ steps.build.outputs.sha256 }}
           SIZE: ${{ steps.build.outputs.size }}
           LIB_SHA256: ${{ steps.build.outputs.lib_sha256 }}
@@ -158,8 +182,15 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           import os
+          import pathlib
+          import sys
+
+          sys.path.insert(0, "tools")
+          import sign_hmod
 
           env = os.environ
+          sig_text = pathlib.Path(env["SIG_ASSET"]).read_text(encoding="utf-8")
+          toml_sig = sign_hmod.format_toml_signature(sig_text)
           lines = [
               f"Release for Horizon {env['GAME_VER']} (pinned SDK `{env['HORIZON_REV']}`, Horizon Mixins `{env['MIXINS_REV']}`).",
               "",
@@ -173,6 +204,9 @@ jobs:
               "### Verification",
               f"- Package: `{env['ASSET']}` ({env['SIZE']} bytes)",
               f"- SHA-256 (`{env['ASSET']}`): `{env['SHA256']}`",
+              f"- Signature: `{env['SIG_ASSET']}`",
+              f"- Minisign public key (`horizon_qol.pub`): `{env['PUBKEY']}`",
+              f"- Verify locally: `minisign -Vm {env['ASSET']} -P {env['PUBKEY']}`",
           ]
           if env.get("LIB_SHA256"):
               lines.append(
@@ -181,11 +215,22 @@ jobs:
           if env.get("LIB_FP"):
               lines.append(f"- Native fingerprint: `{env['LIB_FP']}`")
           lines.append(f"- Build workflow: {env['RUN_URL']}")
+          lines.extend([
+              "",
+              "<details>",
+              "<summary>Registry TOML signature block</summary>",
+              "",
+              "```toml",
+              toml_sig,
+              "```",
+              "",
+              "</details>",
+          ])
           with open("release-notes.md", "w", encoding="utf-8") as f:
               f.write("\n".join(lines) + "\n")
           PY
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ASSET" --clobber
+            gh release upload "$TAG" "$ASSET" "$SIG_ASSET" --clobber
           else
-            gh release create "$TAG" "$ASSET" --title "Horizon QoL $TAG" --notes-file release-notes.md
+            gh release create "$TAG" "$ASSET" "$SIG_ASSET" --title "Horizon QoL $TAG" --notes-file release-notes.md
           fi

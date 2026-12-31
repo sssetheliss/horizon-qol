@@ -1,0 +1,120 @@
+name: Sign Existing Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to sign without rebuilding (e.g. v0.2.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate release tag
+        id: meta
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          case "$TAG" in
+            v[0-9]*) ;;
+            *)
+              echo "::error::Release tag must start with 'v' followed by a digit (got '$TAG')"
+              exit 1
+              ;;
+          esac
+          VERSION="${TAG#v}"
+          ASSET="horizon_qol-${VERSION}.hmod"
+          {
+            echo "tag=$TAG"
+            echo "version=$VERSION"
+            echo "asset=$ASSET"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install minisign
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends minisign
+
+      - name: Download existing release asset
+        id: download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          ASSET: ${{ steps.meta.outputs.asset }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --pattern "$ASSET" --clobber
+          test -f "$ASSET"
+          SHA256="$(sha256sum "$ASSET" | awk '{print $1}')"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "Downloaded $ASSET (SHA-256: $SHA256)"
+
+      - name: Sign and verify release asset
+        id: sign
+        env:
+          ASSET: ${{ steps.meta.outputs.asset }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 tools/sign_hmod.py "$ASSET" \
+            --pubkey horizon_qol.pub \
+            --comment "Horizon QoL ${VERSION} package" \
+            --github-output
+
+      - name: Upload signature to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          SIG_ASSET: ${{ steps.sign.outputs.sig_asset }}
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" "$SIG_ASSET" --clobber
+
+      - name: Write job summary
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          ASSET: ${{ steps.meta.outputs.asset }}
+          SIG_ASSET: ${{ steps.sign.outputs.sig_asset }}
+          SHA256: ${{ steps.download.outputs.sha256 }}
+          PUBKEY: ${{ steps.sign.outputs.pubkey }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import sys
+
+          sys.path.insert(0, "tools")
+          import sign_hmod
+
+          env = os.environ
+          sig_text = pathlib.Path(env["SIG_ASSET"]).read_text(encoding="utf-8")
+          toml_sig = sign_hmod.format_toml_signature(sig_text)
+          summary = "\n".join([
+              f"## Signed `{env['TAG']}`",
+              "",
+              f"- Asset: `{env['ASSET']}`",
+              f"- SHA-256: `{env['SHA256']}`",
+              f"- Signature uploaded: `{env['SIG_ASSET']}`",
+              "",
+              "### Registry TOML snippet",
+              "",
+              "```toml",
+              f'key = "{env["PUBKEY"]}"',
+              "",
+              toml_sig,
+              "```",
+              "",
+          ])
+          with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write(summary)
+          PY

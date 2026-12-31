@@ -39,3 +39,7 @@ jobs:
         run: |
           cargo horizon-mod build
           cargo horizon-mod check target/horizon-mod/horizon_qol.hmod
+
+      - name: Python tool tests
+        run: |
+          python3 -m unittest discover -s tools -v
