@@ -45,6 +45,9 @@ A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/
 - **Granular Mob Griefing Controls**
   - Replaces vanilla's all-or-nothing `mobGriefing` game rule with individual toggles for Creepers (default on), Endermen (default on), Ghasts, Withers, Silverfish, and Zombies (`Hooks::entity_mob_griefing`).
   - Preserves Creeper/Ghast player damage and knockback, and leaves villagers, sheep, allays, piglins, and foxes untouched.
+- **Death Recovery Comfort**
+  - Whispers your exact death coordinates and dimension in chat on death (`Hooks::player_died`).
+  - Protects player death drops with a configurable despawn timer (vanilla 5m, 15m, 30m, or unlimited by default) and optional owner-only pickup (`Hooks::living_drops`).
 - **In-Game Settings**
   - All options are registered under **Options > Mods > Horizon QoL > Config** with English translations in `assets/horizon_qol/lang/en_us.json`.
 

@@ -12,6 +12,7 @@
 //!   sinuous, branching, intertwining veins while preserving original spawning Y-levels.
 
 mod auto_smelt;
+mod death_recovery;
 mod leaf_decay;
 mod mob_griefing;
 mod ore_veins;
@@ -29,11 +30,12 @@ use mod_api::{
     self, BiomeModifierOperation, BiomeSelector, BlockDropsEvent, BlockKey, BlockState,
     BreakBlockEvent, DimensionKey, EntityMobGriefingEvent, EntityRef, Flow, GameMode, Hooks, Host,
     HostBlockStates, HostSide, Identifier, ItemExpireEvent, ItemKey, ItemStack, LevelHost,
-    LevelLoadEvent, LevelRef, LevelTickPostEvent, PlayerRef, Registrar, RegistrationContext,
-    ServerHost, TagsUpdatedEvent,
+    LevelLoadEvent, LevelRef, LevelTickPostEvent, LivingDropsEvent, PlayerDiedEvent, PlayerRef,
+    Registrar, RegistrationContext, ServerHost, TagsUpdatedEvent, Text,
 };
 
 use crate::auto_smelt::AutoSmeltCache;
+use crate::death_recovery::{apply_to_death_drops, format_death_message};
 use crate::leaf_decay::LevelDecayQueue;
 use crate::mob_griefing::{MobGriefingPolicy, should_prevent_griefing};
 use crate::ore_veins::{OreVeinFeature, OreVeinsSharedState};
@@ -529,6 +531,47 @@ impl Hooks for HorizonQol {
         if should_prevent_griefing(&kind_id, policy) {
             event.can_grief = false;
         }
+    }
+
+    fn player_died(&self, host: &mut dyn ServerHost, event: &mut PlayerDiedEvent<'_>) {
+        let settings = self.refresh_settings(host);
+        if !settings.death_recovery_enabled || !settings.death_recovery_send_coords {
+            return;
+        }
+        let Some(player) = host.player(event.player) else {
+            return;
+        };
+        let entity = EntityRef::from(player);
+        let Some(pos) = entity.block_position(host) else {
+            return;
+        };
+        let dim_id = player
+            .level(host)
+            .map(|level| match level.dimension() {
+                DimensionKey::OVERWORLD => "minecraft:overworld",
+                DimensionKey::NETHER => "minecraft:the_nether",
+                DimensionKey::END => "minecraft:the_end",
+                _ => host.dimension(),
+            })
+            .unwrap_or_else(|| host.dimension());
+        let msg = format_death_message(pos, dim_id);
+        let _ = player.tell(host, Text::literal(msg));
+    }
+
+    fn living_drops(&self, host: &mut dyn ServerHost, event: &mut LivingDropsEvent<'_>) -> Flow {
+        let Some(player_uuid) = event.player else {
+            return Flow::Continue;
+        };
+        let settings = self.refresh_settings(host);
+        if settings.death_recovery_enabled {
+            apply_to_death_drops(
+                player_uuid,
+                settings.death_recovery_drop_lifetime,
+                settings.death_recovery_owner_only,
+                event.drops,
+            );
+        }
+        Flow::Continue
     }
 
     fn block_drops(&self, _: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) -> Flow {

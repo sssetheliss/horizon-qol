@@ -78,5 +78,18 @@
   "horizon_qol.setting.mob_griefing.prevent_silverfish": "Prevent Silverfish Stone Infestation",
   "horizon_qol.setting.mob_griefing.prevent_silverfish.tooltip": "Stop silverfish from entering or breaking stone blocks.",
   "horizon_qol.setting.mob_griefing.prevent_zombie_doors": "Prevent Zombie Door Breaking",
-  "horizon_qol.setting.mob_griefing.prevent_zombie_doors.tooltip": "Stop zombies and related mobs from breaking doors and griefing."
+  "horizon_qol.setting.mob_griefing.prevent_zombie_doors.tooltip": "Stop zombies and related mobs from breaking doors and griefing.",
+  "horizon_qol.setting.death_recovery": "Death Recovery Comfort",
+  "horizon_qol.setting.death_recovery.enabled": "Enable Death Recovery",
+  "horizon_qol.setting.death_recovery.enabled.tooltip": "Enable death coordinate messages and player death-drop protection.",
+  "horizon_qol.setting.death_recovery.send_coordinates": "Send Death Coordinates",
+  "horizon_qol.setting.death_recovery.send_coordinates.tooltip": "Whisper your exact X/Y/Z coordinates and dimension in chat when you die.",
+  "horizon_qol.setting.death_recovery.drop_lifetime": "Death Drop Lifetime",
+  "horizon_qol.setting.death_recovery.drop_lifetime.tooltip": "How long your dropped items stay in the world before despawning.",
+  "horizon_qol.setting.death_recovery.drop_lifetime.vanilla": "Vanilla (5 Minutes)",
+  "horizon_qol.setting.death_recovery.drop_lifetime.extended_15m": "Extended (15 Minutes)",
+  "horizon_qol.setting.death_recovery.drop_lifetime.extended_30m": "Extended (30 Minutes)",
+  "horizon_qol.setting.death_recovery.drop_lifetime.unlimited": "Unlimited (Never Despawn)",
+  "horizon_qol.setting.death_recovery.owner_only_pickup": "Owner-Only Pickup",
+  "horizon_qol.setting.death_recovery.owner_only_pickup.tooltip": "Restrict player death drops so only the deceased player can pick them up."
 }

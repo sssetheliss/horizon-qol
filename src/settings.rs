@@ -6,6 +6,8 @@
 
 use mod_api::{BuiltSettingSpec, Host, Registrar, ServerHost, SettingSpecBuilder};
 
+use crate::death_recovery::DropLifetime;
+
 /// Mod identifier matching `horizon-mod.toml`.
 pub const MOD_ID: &str = "horizon_qol";
 
@@ -50,10 +52,22 @@ pub const KEY_MOB_GRIEFING_PREVENT_WITHER: &str = "mob_griefing.prevent_wither";
 pub const KEY_MOB_GRIEFING_PREVENT_SILVERFISH: &str = "mob_griefing.prevent_silverfish";
 pub const KEY_MOB_GRIEFING_PREVENT_ZOMBIE_DOORS: &str = "mob_griefing.prevent_zombie_doors";
 
+pub const KEY_DEATH_RECOVERY_ENABLED: &str = "death_recovery.enabled";
+pub const KEY_DEATH_RECOVERY_SEND_COORDS: &str = "death_recovery.send_coordinates";
+pub const KEY_DEATH_RECOVERY_DROP_LIFETIME: &str = "death_recovery.drop_lifetime";
+pub const KEY_DEATH_RECOVERY_OWNER_ONLY: &str = "death_recovery.owner_only_pickup";
+
 pub const SNEAK_MODE_OPTIONS: [&str; 3] = [
     "horizon_qol.setting.tree_felling.sneak_mode.invert",
     "horizon_qol.setting.tree_felling.sneak_mode.require",
     "horizon_qol.setting.tree_felling.sneak_mode.always",
+];
+
+pub const DROP_LIFETIME_OPTIONS: [&str; 4] = [
+    "horizon_qol.setting.death_recovery.drop_lifetime.vanilla",
+    "horizon_qol.setting.death_recovery.drop_lifetime.extended_15m",
+    "horizon_qol.setting.death_recovery.drop_lifetime.extended_30m",
+    "horizon_qol.setting.death_recovery.drop_lifetime.unlimited",
 ];
 
 pub const DEFAULT_TREE_FELLING_ENABLED: bool = true;
@@ -96,6 +110,11 @@ pub const DEFAULT_MOB_GRIEFING_PREVENT_GHAST: bool = false;
 pub const DEFAULT_MOB_GRIEFING_PREVENT_WITHER: bool = false;
 pub const DEFAULT_MOB_GRIEFING_PREVENT_SILVERFISH: bool = false;
 pub const DEFAULT_MOB_GRIEFING_PREVENT_ZOMBIE_DOORS: bool = false;
+
+pub const DEFAULT_DEATH_RECOVERY_ENABLED: bool = true;
+pub const DEFAULT_DEATH_RECOVERY_SEND_COORDS: bool = true;
+pub const DEFAULT_DEATH_RECOVERY_DROP_LIFETIME: DropLifetime = DropLifetime::Unlimited;
+pub const DEFAULT_DEATH_RECOVERY_OWNER_ONLY: bool = false;
 
 /// Controls how Sneak interacts with tree felling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -171,6 +190,10 @@ pub struct RuntimeSettings {
     pub mob_griefing_prevent_wither: bool,
     pub mob_griefing_prevent_silverfish: bool,
     pub mob_griefing_prevent_zombie_doors: bool,
+    pub death_recovery_enabled: bool,
+    pub death_recovery_send_coords: bool,
+    pub death_recovery_drop_lifetime: DropLifetime,
+    pub death_recovery_owner_only: bool,
 }
 
 impl Default for RuntimeSettings {
@@ -210,6 +233,10 @@ impl Default for RuntimeSettings {
             mob_griefing_prevent_wither: DEFAULT_MOB_GRIEFING_PREVENT_WITHER,
             mob_griefing_prevent_silverfish: DEFAULT_MOB_GRIEFING_PREVENT_SILVERFISH,
             mob_griefing_prevent_zombie_doors: DEFAULT_MOB_GRIEFING_PREVENT_ZOMBIE_DOORS,
+            death_recovery_enabled: DEFAULT_DEATH_RECOVERY_ENABLED,
+            death_recovery_send_coords: DEFAULT_DEATH_RECOVERY_SEND_COORDS,
+            death_recovery_drop_lifetime: DEFAULT_DEATH_RECOVERY_DROP_LIFETIME,
+            death_recovery_owner_only: DEFAULT_DEATH_RECOVERY_OWNER_ONLY,
         }
     }
 }
@@ -378,6 +405,24 @@ impl RuntimeSettings {
                 KEY_MOB_GRIEFING_PREVENT_ZOMBIE_DOORS,
                 DEFAULT_MOB_GRIEFING_PREVENT_ZOMBIE_DOORS,
             ),
+            death_recovery_enabled: read_bool(
+                &get,
+                KEY_DEATH_RECOVERY_ENABLED,
+                DEFAULT_DEATH_RECOVERY_ENABLED,
+            ),
+            death_recovery_send_coords: read_bool(
+                &get,
+                KEY_DEATH_RECOVERY_SEND_COORDS,
+                DEFAULT_DEATH_RECOVERY_SEND_COORDS,
+            ),
+            death_recovery_drop_lifetime: get(KEY_DEATH_RECOVERY_DROP_LIFETIME)
+                .and_then(|raw| DropLifetime::parse_stored(&raw))
+                .unwrap_or(DEFAULT_DEATH_RECOVERY_DROP_LIFETIME),
+            death_recovery_owner_only: read_bool(
+                &get,
+                KEY_DEATH_RECOVERY_OWNER_ONLY,
+                DEFAULT_DEATH_RECOVERY_OWNER_ONLY,
+            ),
         }
     }
 }
@@ -478,6 +523,16 @@ pub fn build_setting_specs() -> Vec<BuiltSettingSpec> {
             DEFAULT_MOB_GRIEFING_PREVENT_ZOMBIE_DOORS,
         );
     });
+    builder.group("death_recovery", |group| {
+        group.toggle("enabled", DEFAULT_DEATH_RECOVERY_ENABLED);
+        group.toggle("send_coordinates", DEFAULT_DEATH_RECOVERY_SEND_COORDS);
+        group.choice(
+            "drop_lifetime",
+            DROP_LIFETIME_OPTIONS,
+            DEFAULT_DEATH_RECOVERY_DROP_LIFETIME as usize,
+        );
+        group.toggle("owner_only_pickup", DEFAULT_DEATH_RECOVERY_OWNER_ONLY);
+    });
     builder.build()
 }
 
@@ -506,7 +561,7 @@ mod tests {
     #[test]
     fn all_setting_specs_are_valid() {
         let specs = build_setting_specs();
-        assert_eq!(specs.len(), 34);
+        assert_eq!(specs.len(), 38);
         for built in specs {
             built
                 .spec
@@ -567,6 +622,13 @@ mod tests {
         assert!(!defaults.mob_griefing_prevent_wither);
         assert!(!defaults.mob_griefing_prevent_silverfish);
         assert!(!defaults.mob_griefing_prevent_zombie_doors);
+        assert!(defaults.death_recovery_enabled);
+        assert!(defaults.death_recovery_send_coords);
+        assert_eq!(
+            defaults.death_recovery_drop_lifetime,
+            DropLifetime::Unlimited
+        );
+        assert!(!defaults.death_recovery_owner_only);
 
         let specs = build_setting_specs();
         let sneak_spec = specs
