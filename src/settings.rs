@@ -94,6 +94,11 @@ pub const KEY_SILK_REINFORCED_DEEPSLATE: &str = "silk_extras.reinforced_deepslat
 pub const KEY_SILK_SPAWNER: &str = "silk_extras.spawner";
 pub const KEY_SINGLE_SLAB_ENABLED: &str = "single_slab.enabled";
 
+pub const KEY_XP_CLUMP_ORBS: &str = "xp_mending.clump_orbs";
+pub const KEY_XP_BOTTLING: &str = "xp_mending.xp_bottling";
+pub const KEY_XP_BOTTLE_COST: &str = "xp_mending.bottle_xp_cost";
+pub const KEY_MENDING_MULTIPLIER: &str = "xp_mending.mending_multiplier";
+
 pub const SNEAK_MODE_OPTIONS: [&str; 3] = [
     "horizon_qol.setting.tree_felling.sneak_mode.invert",
     "horizon_qol.setting.tree_felling.sneak_mode.require",
@@ -198,6 +203,11 @@ pub const DEFAULT_SILK_BUDDING_AMETHYST: bool = true;
 pub const DEFAULT_SILK_REINFORCED_DEEPSLATE: bool = false;
 pub const DEFAULT_SILK_SPAWNER: bool = false;
 pub const DEFAULT_SINGLE_SLAB_ENABLED: bool = true;
+
+pub const DEFAULT_XP_CLUMP_ORBS: bool = true;
+pub const DEFAULT_XP_BOTTLING: bool = true;
+pub const DEFAULT_XP_BOTTLE_COST: f64 = 11.0;
+pub const DEFAULT_MENDING_MULTIPLIER: f64 = 1.0;
 
 /// Controls how Sneak interacts with tree felling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -305,6 +315,10 @@ pub struct RuntimeSettings {
     pub silk_reinforced_deepslate: bool,
     pub silk_spawner: bool,
     pub single_slab_enabled: bool,
+    pub xp_clump_orbs: bool,
+    pub xp_bottling: bool,
+    pub xp_bottle_cost: i32,
+    pub mending_multiplier: f64,
 }
 
 impl Default for RuntimeSettings {
@@ -376,6 +390,10 @@ impl Default for RuntimeSettings {
             silk_reinforced_deepslate: DEFAULT_SILK_REINFORCED_DEEPSLATE,
             silk_spawner: DEFAULT_SILK_SPAWNER,
             single_slab_enabled: DEFAULT_SINGLE_SLAB_ENABLED,
+            xp_clump_orbs: DEFAULT_XP_CLUMP_ORBS,
+            xp_bottling: DEFAULT_XP_BOTTLING,
+            xp_bottle_cost: DEFAULT_XP_BOTTLE_COST as i32,
+            mending_multiplier: DEFAULT_MENDING_MULTIPLIER,
         }
     }
 }
@@ -678,6 +696,23 @@ impl RuntimeSettings {
                 KEY_SINGLE_SLAB_ENABLED,
                 DEFAULT_SINGLE_SLAB_ENABLED,
             ),
+            xp_clump_orbs: read_bool(&get, KEY_XP_CLUMP_ORBS, DEFAULT_XP_CLUMP_ORBS),
+            xp_bottling: read_bool(&get, KEY_XP_BOTTLING, DEFAULT_XP_BOTTLING),
+            xp_bottle_cost: read_f64_clamped(
+                &get,
+                KEY_XP_BOTTLE_COST,
+                7.0,
+                30.0,
+                DEFAULT_XP_BOTTLE_COST,
+            )
+            .round() as i32,
+            mending_multiplier: read_f64_clamped(
+                &get,
+                KEY_MENDING_MULTIPLIER,
+                1.0,
+                3.0,
+                DEFAULT_MENDING_MULTIPLIER,
+            ),
         }
     }
 }
@@ -858,6 +893,18 @@ pub fn build_setting_specs() -> Vec<BuiltSettingSpec> {
     builder.group("single_slab", |group| {
         group.toggle("enabled", DEFAULT_SINGLE_SLAB_ENABLED);
     });
+    builder.group("xp_mending", |group| {
+        group.toggle("clump_orbs", DEFAULT_XP_CLUMP_ORBS);
+        group.toggle("xp_bottling", DEFAULT_XP_BOTTLING);
+        group.range("bottle_xp_cost", 7.0, 30.0, 1.0, DEFAULT_XP_BOTTLE_COST);
+        group.range(
+            "mending_multiplier",
+            1.0,
+            3.0,
+            0.25,
+            DEFAULT_MENDING_MULTIPLIER,
+        );
+    });
     builder.build()
 }
 
@@ -886,7 +933,7 @@ mod tests {
     #[test]
     fn all_setting_specs_are_valid() {
         let specs = build_setting_specs();
-        assert_eq!(specs.len(), 66);
+        assert_eq!(specs.len(), 70);
         for built in specs {
             built
                 .spec
@@ -982,6 +1029,10 @@ mod tests {
         assert!(!defaults.silk_reinforced_deepslate);
         assert!(!defaults.silk_spawner);
         assert!(defaults.single_slab_enabled);
+        assert!(defaults.xp_clump_orbs);
+        assert!(defaults.xp_bottling);
+        assert_eq!(defaults.xp_bottle_cost, 11);
+        assert!((defaults.mending_multiplier - 1.0).abs() < f64::EPSILON);
 
         let specs = build_setting_specs();
         let sneak_spec = specs

@@ -66,6 +66,10 @@ A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/
 - **Silk Touch Extras & Single-Slab Breaking**
   - Allows Silk Touch tools to drop Budding Amethyst (default on), Reinforced Deepslate (default off), and Spawners (default off, awards `0` XP) in `Hooks::block_drops`.
   - Breaking a double slab while not sneaking raycasts your look vector to break only the aimed top or bottom half, leaving the other half intact.
+- **XP & Mending QoL**
+  - Clumps merging XP orbs into fewer higher-value orbs to cut farm/mining entity lag (`Hooks::experience_orb_merge`).
+  - Sneak + right-click an Enchanting Table with a Glass Bottle to fill a Bottle o' Enchanting (`xp_mending.bottle_xp_cost`, default `11` XP).
+  - Configurable Mending repair multiplier (`1.0x`–`3.0x`, default `1.0x`) via `Hooks::player_item_mend`.
 - **In-Game Settings**
   - All options are registered under **Options > Mods > Horizon QoL > Config** with English translations in `assets/horizon_qol/lang/en_us.json`.
 
