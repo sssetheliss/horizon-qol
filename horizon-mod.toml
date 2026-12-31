@@ -1,7 +1,7 @@
 id = "horizon_qol"
 name = "Horizon QoL"
-version = "0.2.0"
-description = "Native Quality-of-Life mod for Horizon: tree felling, fast leaf decay, Vein Mining enchantment, and realistic ore veins."
+version = "0.3.0"
+description = "Server-side Quality-of-Life mod for Horizon: tree felling & replanting, fast leaf decay, Vein Mining, Auto-Smelt, Soulbound, realistic ore veins, farming, protection, anvil/grindstone/XP QoL, smart sleep, auto-hotbar refill, synced doors, and click-through."
 authors = ["sssetheliss"]
 license = "MIT"
 license_url = "https://github.com/sssetheliss/horizon-qol/blob/main/LICENSE"

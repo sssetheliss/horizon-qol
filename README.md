@@ -81,7 +81,8 @@ A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/
   - Toggles paired doors (excluding `minecraft:iron_door`), adjacent coplanar trapdoors (excluding iron), and paired/stacked fence gates in sync (bounded to `16`; hold Sneak for single).
   - Opens chests, ender chests, and other container block entities right through attached wall signs/banners (unless holding dyes, ink sacs, or honeycomb) or filled item frames (`Hooks::right_click_block`, `Hooks::entity_interact`).
 - **In-Game Settings**
-  - All options are registered under **Options > Mods > Horizon QoL > Config** with English translations in `assets/horizon_qol/lang/en_us.json`.
+  - All 86 options are registered under **Options > Mods > Horizon QoL > Config** with English translations in `assets/horizon_qol/lang/en_us.json`.
+  - Full feature guides, enchantment tables, and configuration reference are available on the [Horizon QoL Wiki](https://github.com/sssetheliss/horizon-qol/wiki).
 
 ## Development
 
