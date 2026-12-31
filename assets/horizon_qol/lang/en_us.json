@@ -102,5 +102,13 @@
   "horizon_qol.setting.grindstone.consume_source_item": "Consume Source Item",
   "horizon_qol.setting.grindstone.consume_source_item.tooltip": "Destroy the source item when extracting its enchantments instead of returning it stripped.",
   "horizon_qol.setting.grindstone.allow_curses": "Allow Extracting Curses",
-  "horizon_qol.setting.grindstone.allow_curses.tooltip": "Include curses when extracting enchantments onto books."
+  "horizon_qol.setting.grindstone.allow_curses.tooltip": "Include curses when extracting enchantments onto books.",
+  "enchantment.horizon_qol.soulbound": "Soulbound",
+  "horizon_qol.setting.soulbound": "Soulbound Enchantment",
+  "horizon_qol.setting.soulbound.enabled": "Enable Soulbound",
+  "horizon_qol.setting.soulbound.enabled.tooltip": "Keep items enchanted with Soulbound across death and return them on respawn.",
+  "horizon_qol.setting.soulbound.decrement_level": "Decrement Level on Death",
+  "horizon_qol.setting.soulbound.decrement_level.tooltip": "Reduce Soulbound level by 1 each time an item is saved (removing it at level 0).",
+  "horizon_qol.setting.soulbound.durability_penalty_percent": "Durability Penalty (%)",
+  "horizon_qol.setting.soulbound.durability_penalty_percent.tooltip": "Percentage of max durability lost when Soulbound saves an item (never breaks the item)."
 }

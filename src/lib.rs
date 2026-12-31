@@ -20,6 +20,7 @@ mod ore_veins;
 mod ores;
 mod replant;
 mod settings;
+mod soulbound;
 mod tree;
 mod vein_mining;
 
@@ -32,8 +33,8 @@ use mod_api::{
     BreakBlockEvent, DimensionKey, EntityMobGriefingEvent, EntityRef, Flow, GameMode,
     GrindstonePlaceEvent, GrindstoneTakeEvent, Hooks, Host, HostBlockStates, HostSide, Identifier,
     ItemExpireEvent, ItemKey, ItemStack, LevelHost, LevelLoadEvent, LevelRef, LevelTickPostEvent,
-    LivingDropsEvent, PlayerDiedEvent, PlayerRef, Registrar, RegistrationContext, ServerHost,
-    TagsUpdatedEvent, Text,
+    LivingDropsEvent, PlayerDiedEvent, PlayerRef, PlayerRespawnedEvent, Registrar,
+    RegistrationContext, ServerHost, TagsUpdatedEvent, Text,
 };
 
 use crate::auto_smelt::AutoSmeltCache;
@@ -55,6 +56,7 @@ use crate::replant::{
     sapling_block_id_for_log,
 };
 use crate::settings::RuntimeSettings;
+use crate::soulbound::partition_soulbound_drops;
 use crate::tree::{
     MAX_HEIGHT, MAX_HORIZ_RADIUS, TreeSpecies, block_matches_species, collect_tree_logs,
     has_natural_canopy, is_axe_item_id, is_leaf_block, is_natural_canopy_block, should_fell,
@@ -72,6 +74,7 @@ struct HorizonQol {
     ore_veins: Arc<OreVeinsSharedState>,
     auto_smelt: AutoSmeltCache,
     cached_settings: RwLock<RuntimeSettings>,
+    soulbound_pending: Mutex<HashMap<u128, Vec<ItemStack>>>,
 }
 
 struct ActiveBulkBreak {
@@ -570,6 +573,22 @@ impl Hooks for HorizonQol {
             return Flow::Continue;
         };
         let settings = self.refresh_settings(host);
+        if settings.soulbound_enabled {
+            let saved = partition_soulbound_drops(
+                event.drops,
+                settings.soulbound_decrement_level,
+                settings.soulbound_durability_penalty_percent,
+                |item| host.max_damage(item),
+            );
+            if !saved.is_empty() {
+                self.soulbound_pending
+                    .lock()
+                    .unwrap()
+                    .entry(player_uuid)
+                    .or_default()
+                    .extend(saved);
+            }
+        }
         if settings.death_recovery_enabled {
             apply_to_death_drops(
                 player_uuid,
@@ -579,6 +598,26 @@ impl Hooks for HorizonQol {
             );
         }
         Flow::Continue
+    }
+
+    fn player_respawned(&self, host: &mut dyn ServerHost, event: &mut PlayerRespawnedEvent<'_>) {
+        let saved = self.soulbound_pending.lock().unwrap().remove(&event.player);
+        let Some(stacks) = saved else {
+            return;
+        };
+        let Some(player) = host.player(event.player) else {
+            return;
+        };
+        let level_pos = player
+            .level(host)
+            .zip(EntityRef::from(player).block_position(host));
+        for stack in stacks {
+            if player.give_stack(host, stack.clone()).is_err()
+                && let Some((level, pos)) = level_pos
+            {
+                let _ = level.pop_resource(host, pos, stack);
+            }
+        }
     }
 
     fn grindstone_place(

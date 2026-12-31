@@ -63,6 +63,10 @@ pub const KEY_GRINDSTONE_EXTRACT_MODE: &str = "grindstone.extract_mode";
 pub const KEY_GRINDSTONE_CONSUME_ITEM: &str = "grindstone.consume_source_item";
 pub const KEY_GRINDSTONE_ALLOW_CURSES: &str = "grindstone.allow_curses";
 
+pub const KEY_SOULBOUND_ENABLED: &str = "soulbound.enabled";
+pub const KEY_SOULBOUND_DECREMENT_LEVEL: &str = "soulbound.decrement_level";
+pub const KEY_SOULBOUND_DURABILITY_PENALTY: &str = "soulbound.durability_penalty_percent";
+
 pub const SNEAK_MODE_OPTIONS: [&str; 3] = [
     "horizon_qol.setting.tree_felling.sneak_mode.invert",
     "horizon_qol.setting.tree_felling.sneak_mode.require",
@@ -131,6 +135,10 @@ pub const DEFAULT_GRINDSTONE_ENABLED: bool = true;
 pub const DEFAULT_GRINDSTONE_EXTRACT_MODE: ExtractMode = ExtractMode::First;
 pub const DEFAULT_GRINDSTONE_CONSUME_ITEM: bool = false;
 pub const DEFAULT_GRINDSTONE_ALLOW_CURSES: bool = false;
+
+pub const DEFAULT_SOULBOUND_ENABLED: bool = true;
+pub const DEFAULT_SOULBOUND_DECREMENT_LEVEL: bool = true;
+pub const DEFAULT_SOULBOUND_DURABILITY_PENALTY: f64 = 10.0;
 
 /// Controls how Sneak interacts with tree felling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -214,6 +222,9 @@ pub struct RuntimeSettings {
     pub grindstone_extract_mode: ExtractMode,
     pub grindstone_consume_item: bool,
     pub grindstone_allow_curses: bool,
+    pub soulbound_enabled: bool,
+    pub soulbound_decrement_level: bool,
+    pub soulbound_durability_penalty_percent: u32,
 }
 
 impl Default for RuntimeSettings {
@@ -261,6 +272,9 @@ impl Default for RuntimeSettings {
             grindstone_extract_mode: DEFAULT_GRINDSTONE_EXTRACT_MODE,
             grindstone_consume_item: DEFAULT_GRINDSTONE_CONSUME_ITEM,
             grindstone_allow_curses: DEFAULT_GRINDSTONE_ALLOW_CURSES,
+            soulbound_enabled: DEFAULT_SOULBOUND_ENABLED,
+            soulbound_decrement_level: DEFAULT_SOULBOUND_DECREMENT_LEVEL,
+            soulbound_durability_penalty_percent: DEFAULT_SOULBOUND_DURABILITY_PENALTY as u32,
         }
     }
 }
@@ -461,6 +475,20 @@ impl RuntimeSettings {
                 KEY_GRINDSTONE_ALLOW_CURSES,
                 DEFAULT_GRINDSTONE_ALLOW_CURSES,
             ),
+            soulbound_enabled: read_bool(&get, KEY_SOULBOUND_ENABLED, DEFAULT_SOULBOUND_ENABLED),
+            soulbound_decrement_level: read_bool(
+                &get,
+                KEY_SOULBOUND_DECREMENT_LEVEL,
+                DEFAULT_SOULBOUND_DECREMENT_LEVEL,
+            ),
+            soulbound_durability_penalty_percent: read_f64_clamped(
+                &get,
+                KEY_SOULBOUND_DURABILITY_PENALTY,
+                0.0,
+                50.0,
+                DEFAULT_SOULBOUND_DURABILITY_PENALTY,
+            )
+            .round() as u32,
         }
     }
 }
@@ -581,6 +609,17 @@ pub fn build_setting_specs() -> Vec<BuiltSettingSpec> {
         group.toggle("consume_source_item", DEFAULT_GRINDSTONE_CONSUME_ITEM);
         group.toggle("allow_curses", DEFAULT_GRINDSTONE_ALLOW_CURSES);
     });
+    builder.group("soulbound", |group| {
+        group.toggle("enabled", DEFAULT_SOULBOUND_ENABLED);
+        group.toggle("decrement_level", DEFAULT_SOULBOUND_DECREMENT_LEVEL);
+        group.range(
+            "durability_penalty_percent",
+            0.0,
+            50.0,
+            5.0,
+            DEFAULT_SOULBOUND_DURABILITY_PENALTY,
+        );
+    });
     builder.build()
 }
 
@@ -609,7 +648,7 @@ mod tests {
     #[test]
     fn all_setting_specs_are_valid() {
         let specs = build_setting_specs();
-        assert_eq!(specs.len(), 42);
+        assert_eq!(specs.len(), 45);
         for built in specs {
             built
                 .spec
@@ -681,6 +720,9 @@ mod tests {
         assert_eq!(defaults.grindstone_extract_mode, ExtractMode::First);
         assert!(!defaults.grindstone_consume_item);
         assert!(!defaults.grindstone_allow_curses);
+        assert!(defaults.soulbound_enabled);
+        assert!(defaults.soulbound_decrement_level);
+        assert_eq!(defaults.soulbound_durability_penalty_percent, 10);
 
         let specs = build_setting_specs();
         let sneak_spec = specs
