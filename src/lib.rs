@@ -24,6 +24,7 @@ mod ores;
 mod pet_protection;
 mod replant;
 mod settings;
+mod silk_and_slabs;
 mod soulbound;
 mod tree;
 mod vein_mining;
@@ -35,11 +36,12 @@ use std::sync::{Arc, Mutex, RwLock};
 use mod_api::{
     self, AnvilUpdateEvent, AttackEntityEvent, BiomeModifierOperation, BiomeSelector,
     BlockDropsEvent, BlockKey, BlockState, BonemealEvent, BreakBlockEvent, Compound, DimensionKey,
-    EntityMobGriefingEvent, EntityRef, FarmlandTrampleEvent, Flow, GameMode, GrindstonePlaceEvent,
-    GrindstoneTakeEvent, Hooks, Host, HostBlockStates, HostSide, Identifier, ItemExpireEvent,
-    ItemKey, ItemStack, LevelHost, LevelLoadEvent, LevelRef, LevelTickPostEvent, LivingDropsEvent,
-    LoopContext, PlayerDiedEvent, PlayerInventoryChangedEvent, PlayerLoggedOutEvent, PlayerRef,
-    PlayerRespawnedEvent, Registrar, RegistrationContext, ServerHost, Tag, TagsUpdatedEvent, Text,
+    EntityMobGriefingEvent, EntityRef, EquipmentSlot, FarmlandTrampleEvent, Flow, GameMode,
+    GrindstonePlaceEvent, GrindstoneTakeEvent, Hooks, Host, HostBlockStates, HostSide, Identifier,
+    ItemExpireEvent, ItemKey, ItemStack, LevelHost, LevelLoadEvent, LevelRef, LevelTickPostEvent,
+    LivingDropsEvent, LoopContext, PlayerDiedEvent, PlayerInventoryChangedEvent,
+    PlayerLoggedOutEvent, PlayerRef, PlayerRespawnedEvent, Registrar, RegistrationContext,
+    ServerHost, Tag, TagsUpdatedEvent, Text,
 };
 
 use crate::anvil::{COMP_REPAIR_COST, adjust_anvil_cost, cap_repair_cost, is_pure_rename};
@@ -68,6 +70,7 @@ use crate::replant::{
     sapling_block_id_for_log,
 };
 use crate::settings::RuntimeSettings;
+use crate::silk_and_slabs::{SilkExtrasCache, aimed_slab_half};
 use crate::soulbound::partition_soulbound_drops;
 use crate::tree::{
     MAX_HEIGHT, MAX_HORIZ_RADIUS, TreeSpecies, block_matches_species, collect_tree_logs,
@@ -85,6 +88,7 @@ struct HorizonQol {
     decay_queues: Mutex<HashMap<DimensionKey, LevelDecayQueue<EntityRef>>>,
     ore_veins: Arc<OreVeinsSharedState>,
     auto_smelt: AutoSmeltCache,
+    silk_extras: SilkExtrasCache,
     cached_settings: RwLock<RuntimeSettings>,
     soulbound_pending: Mutex<HashMap<u128, Vec<ItemStack>>>,
     player_feather_falling: RwLock<HashMap<u32, u32>>,
@@ -354,6 +358,7 @@ impl Hooks for HorizonQol {
         let settings = self.refresh_settings(host);
         self.ore_veins.refresh_from_host(host, settings);
         self.auto_smelt.refresh_from_host(host);
+        self.silk_extras.refresh_from_host(host);
     }
 
     fn tags_updated(&self, side: HostSide, _event: &mut TagsUpdatedEvent) {
@@ -385,6 +390,37 @@ impl Hooks for HorizonQol {
         let species = tree_species_for_block(&origin_id, in_logs_tag, settings.modded_trees);
         let is_log = species.is_some() || in_logs_tag;
         if !is_log {
+            if settings.single_slab_enabled
+                && player.is_secondary_use_active(host) != Some(true)
+                && is_in_tag(host, origin_block, "minecraft:slabs")
+                && level.block_property(host, origin, "type").as_deref() == Some("double")
+                && let Some(state) = level.block_state(host, origin)
+            {
+                let entity = EntityRef::from(player);
+                let eye = entity.eye_position(host).unwrap_or([
+                    f64::from(origin[0]) + 0.5,
+                    f64::from(origin[1]) + 0.5,
+                    f64::from(origin[2]) + 0.5,
+                ]);
+                let [yaw, pitch] = entity.rotation(host).unwrap_or([0.0, 0.0]);
+                let aimed = aimed_slab_half(eye, yaw, pitch, origin);
+                if let Some(remaining_state) =
+                    with_block_state_property(host, state, "type", aimed.remaining_type())
+                {
+                    let _ = level.place_block(host, origin, remaining_state, true);
+                    if player.game_mode(host) == Some(GameMode::Survival) {
+                        if let Some(item_key) = host.block_item(origin_block)
+                            && let Some(stack) = ItemStack::new(item_key, 1)
+                        {
+                            let _ = level.pop_resource(host, origin, stack);
+                        }
+                        if let Some(living) = host.living(entity) {
+                            let _ = living.hurt_and_break(host, EquipmentSlot::MainHand, 1);
+                        }
+                    }
+                    return Flow::Cancel;
+                }
+            }
             return self.try_vein_mine(host, player, level, origin, origin_block, settings);
         }
 
@@ -957,14 +993,26 @@ impl Hooks for HorizonQol {
         Flow::Continue
     }
 
-    fn block_drops(&self, _: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) -> Flow {
+    fn block_drops(&self, level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) -> Flow {
         let settings = self.read_cached_settings();
         if let Some(tool) = event.tool
             && event.breaker.is_some()
         {
-            let xp = self.auto_smelt.apply_to_drops(tool, settings, event.drops);
-            if xp > 0 {
-                event.experience = event.experience.saturating_add(xp);
+            let replaced_by_silk = level.state_block(event.state).is_some_and(|block_id| {
+                self.silk_extras.apply_to_drops(
+                    block_id,
+                    [event.pos.x, event.pos.y, event.pos.z],
+                    tool,
+                    settings,
+                    event.drops,
+                    &mut event.experience,
+                )
+            });
+            if !replaced_by_silk {
+                let xp = self.auto_smelt.apply_to_drops(tool, settings, event.drops);
+                if xp > 0 {
+                    event.experience = event.experience.saturating_add(xp);
+                }
             }
         }
 
