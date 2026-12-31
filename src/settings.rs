@@ -106,6 +106,10 @@ pub const KEY_SLEEP_PERCENTAGE: &str = "sleep.percentage";
 pub const KEY_PHANTOM_MODE: &str = "sleep.phantom_mode";
 pub const KEY_PHANTOM_MAX_GROUP: &str = "sleep.phantom_max_group";
 
+pub const KEY_HOTBAR_REFILL_ENABLED: &str = "hotbar_refill.enabled";
+pub const KEY_HOTBAR_REFILL_BLOCKS_FOOD: &str = "hotbar_refill.blocks_and_food";
+pub const KEY_HOTBAR_REFILL_BROKEN_TOOLS: &str = "hotbar_refill.broken_tools";
+
 pub const SNEAK_MODE_OPTIONS: [&str; 3] = [
     "horizon_qol.setting.tree_felling.sneak_mode.invert",
     "horizon_qol.setting.tree_felling.sneak_mode.require",
@@ -233,6 +237,10 @@ pub const DEFAULT_SLEEP_PERCENTAGE: f64 = 50.0;
 pub const DEFAULT_PHANTOM_MODE: PhantomMode = PhantomMode::Vanilla;
 pub const DEFAULT_PHANTOM_MAX_GROUP: f64 = 2.0;
 
+pub const DEFAULT_HOTBAR_REFILL_ENABLED: bool = true;
+pub const DEFAULT_HOTBAR_REFILL_BLOCKS_FOOD: bool = true;
+pub const DEFAULT_HOTBAR_REFILL_BROKEN_TOOLS: bool = true;
+
 /// Controls how Sneak interacts with tree felling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SneakMode {
@@ -348,6 +356,9 @@ pub struct RuntimeSettings {
     pub sleep_percentage: i32,
     pub phantom_mode: PhantomMode,
     pub phantom_max_group: i32,
+    pub hotbar_refill_enabled: bool,
+    pub hotbar_refill_blocks_food: bool,
+    pub hotbar_refill_broken_tools: bool,
 }
 
 impl Default for RuntimeSettings {
@@ -428,6 +439,9 @@ impl Default for RuntimeSettings {
             sleep_percentage: DEFAULT_SLEEP_PERCENTAGE as i32,
             phantom_mode: DEFAULT_PHANTOM_MODE,
             phantom_max_group: DEFAULT_PHANTOM_MAX_GROUP as i32,
+            hotbar_refill_enabled: DEFAULT_HOTBAR_REFILL_ENABLED,
+            hotbar_refill_blocks_food: DEFAULT_HOTBAR_REFILL_BLOCKS_FOOD,
+            hotbar_refill_broken_tools: DEFAULT_HOTBAR_REFILL_BROKEN_TOOLS,
         }
     }
 }
@@ -770,6 +784,21 @@ impl RuntimeSettings {
                 DEFAULT_PHANTOM_MAX_GROUP,
             )
             .round() as i32,
+            hotbar_refill_enabled: read_bool(
+                &get,
+                KEY_HOTBAR_REFILL_ENABLED,
+                DEFAULT_HOTBAR_REFILL_ENABLED,
+            ),
+            hotbar_refill_blocks_food: read_bool(
+                &get,
+                KEY_HOTBAR_REFILL_BLOCKS_FOOD,
+                DEFAULT_HOTBAR_REFILL_BLOCKS_FOOD,
+            ),
+            hotbar_refill_broken_tools: read_bool(
+                &get,
+                KEY_HOTBAR_REFILL_BROKEN_TOOLS,
+                DEFAULT_HOTBAR_REFILL_BROKEN_TOOLS,
+            ),
         }
     }
 }
@@ -979,6 +1008,11 @@ pub fn build_setting_specs() -> Vec<BuiltSettingSpec> {
             DEFAULT_PHANTOM_MAX_GROUP,
         );
     });
+    builder.group("hotbar_refill", |group| {
+        group.toggle("enabled", DEFAULT_HOTBAR_REFILL_ENABLED);
+        group.toggle("blocks_and_food", DEFAULT_HOTBAR_REFILL_BLOCKS_FOOD);
+        group.toggle("broken_tools", DEFAULT_HOTBAR_REFILL_BROKEN_TOOLS);
+    });
     builder.build()
 }
 
@@ -1007,7 +1041,7 @@ mod tests {
     #[test]
     fn all_setting_specs_are_valid() {
         let specs = build_setting_specs();
-        assert_eq!(specs.len(), 75);
+        assert_eq!(specs.len(), 78);
         for built in specs {
             built
                 .spec
@@ -1112,6 +1146,9 @@ mod tests {
         assert_eq!(defaults.sleep_percentage, 50);
         assert_eq!(defaults.phantom_mode, PhantomMode::Vanilla);
         assert_eq!(defaults.phantom_max_group, 2);
+        assert!(defaults.hotbar_refill_enabled);
+        assert!(defaults.hotbar_refill_blocks_food);
+        assert!(defaults.hotbar_refill_broken_tools);
 
         let specs = build_setting_specs();
         let sneak_spec = specs

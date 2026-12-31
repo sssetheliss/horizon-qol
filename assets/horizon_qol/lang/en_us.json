@@ -186,5 +186,12 @@
   "horizon_qol.setting.sleep.phantom_mode.capped": "Capped Group Size",
   "horizon_qol.setting.sleep.phantom_mode.disabled": "Disabled",
   "horizon_qol.setting.sleep.phantom_max_group": "Max Phantom Group Size",
-  "horizon_qol.setting.sleep.phantom_max_group.tooltip": "Maximum Phantoms spawned per attempt in Capped mode (1-4)."
+  "horizon_qol.setting.sleep.phantom_max_group.tooltip": "Maximum Phantoms spawned per attempt in Capped mode (1-4).",
+  "horizon_qol.setting.hotbar_refill": "Auto-Hotbar Refill",
+  "horizon_qol.setting.hotbar_refill.enabled": "Enable Auto-Hotbar Refill",
+  "horizon_qol.setting.hotbar_refill.enabled.tooltip": "Automatically pull replacement items from your main inventory when a hotbar stack runs out or a tool breaks.",
+  "horizon_qol.setting.hotbar_refill.blocks_and_food": "Refill Blocks & Food",
+  "horizon_qol.setting.hotbar_refill.blocks_and_food.tooltip": "Refill depleted non-damageable stacks in the selected hotbar slot.",
+  "horizon_qol.setting.hotbar_refill.broken_tools": "Replace Broken Tools",
+  "horizon_qol.setting.hotbar_refill.broken_tools.tooltip": "Replace a broken main-hand tool with the same item (or same tool class) with highest durability."
 }
