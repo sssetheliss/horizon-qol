@@ -67,6 +67,11 @@ pub const KEY_SOULBOUND_ENABLED: &str = "soulbound.enabled";
 pub const KEY_SOULBOUND_DECREMENT_LEVEL: &str = "soulbound.decrement_level";
 pub const KEY_SOULBOUND_DURABILITY_PENALTY: &str = "soulbound.durability_penalty_percent";
 
+pub const KEY_PET_PROTECTION_ENABLED: &str = "pet_protection.enabled";
+pub const KEY_PET_PROTECTION_OWN_PETS: &str = "pet_protection.protect_own_pets";
+pub const KEY_PET_PROTECTION_ALL_PETS: &str = "pet_protection.protect_all_tamed_pets";
+pub const KEY_PET_PROTECTION_VILLAGERS: &str = "pet_protection.protect_villagers";
+
 pub const SNEAK_MODE_OPTIONS: [&str; 3] = [
     "horizon_qol.setting.tree_felling.sneak_mode.invert",
     "horizon_qol.setting.tree_felling.sneak_mode.require",
@@ -139,6 +144,11 @@ pub const DEFAULT_GRINDSTONE_ALLOW_CURSES: bool = false;
 pub const DEFAULT_SOULBOUND_ENABLED: bool = true;
 pub const DEFAULT_SOULBOUND_DECREMENT_LEVEL: bool = true;
 pub const DEFAULT_SOULBOUND_DURABILITY_PENALTY: f64 = 10.0;
+
+pub const DEFAULT_PET_PROTECTION_ENABLED: bool = true;
+pub const DEFAULT_PET_PROTECTION_OWN_PETS: bool = true;
+pub const DEFAULT_PET_PROTECTION_ALL_PETS: bool = false;
+pub const DEFAULT_PET_PROTECTION_VILLAGERS: bool = true;
 
 /// Controls how Sneak interacts with tree felling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -225,6 +235,10 @@ pub struct RuntimeSettings {
     pub soulbound_enabled: bool,
     pub soulbound_decrement_level: bool,
     pub soulbound_durability_penalty_percent: u32,
+    pub pet_protection_enabled: bool,
+    pub pet_protection_own_pets: bool,
+    pub pet_protection_all_pets: bool,
+    pub pet_protection_villagers: bool,
 }
 
 impl Default for RuntimeSettings {
@@ -275,6 +289,10 @@ impl Default for RuntimeSettings {
             soulbound_enabled: DEFAULT_SOULBOUND_ENABLED,
             soulbound_decrement_level: DEFAULT_SOULBOUND_DECREMENT_LEVEL,
             soulbound_durability_penalty_percent: DEFAULT_SOULBOUND_DURABILITY_PENALTY as u32,
+            pet_protection_enabled: DEFAULT_PET_PROTECTION_ENABLED,
+            pet_protection_own_pets: DEFAULT_PET_PROTECTION_OWN_PETS,
+            pet_protection_all_pets: DEFAULT_PET_PROTECTION_ALL_PETS,
+            pet_protection_villagers: DEFAULT_PET_PROTECTION_VILLAGERS,
         }
     }
 }
@@ -489,6 +507,26 @@ impl RuntimeSettings {
                 DEFAULT_SOULBOUND_DURABILITY_PENALTY,
             )
             .round() as u32,
+            pet_protection_enabled: read_bool(
+                &get,
+                KEY_PET_PROTECTION_ENABLED,
+                DEFAULT_PET_PROTECTION_ENABLED,
+            ),
+            pet_protection_own_pets: read_bool(
+                &get,
+                KEY_PET_PROTECTION_OWN_PETS,
+                DEFAULT_PET_PROTECTION_OWN_PETS,
+            ),
+            pet_protection_all_pets: read_bool(
+                &get,
+                KEY_PET_PROTECTION_ALL_PETS,
+                DEFAULT_PET_PROTECTION_ALL_PETS,
+            ),
+            pet_protection_villagers: read_bool(
+                &get,
+                KEY_PET_PROTECTION_VILLAGERS,
+                DEFAULT_PET_PROTECTION_VILLAGERS,
+            ),
         }
     }
 }
@@ -620,6 +658,12 @@ pub fn build_setting_specs() -> Vec<BuiltSettingSpec> {
             DEFAULT_SOULBOUND_DURABILITY_PENALTY,
         );
     });
+    builder.group("pet_protection", |group| {
+        group.toggle("enabled", DEFAULT_PET_PROTECTION_ENABLED);
+        group.toggle("protect_own_pets", DEFAULT_PET_PROTECTION_OWN_PETS);
+        group.toggle("protect_all_tamed_pets", DEFAULT_PET_PROTECTION_ALL_PETS);
+        group.toggle("protect_villagers", DEFAULT_PET_PROTECTION_VILLAGERS);
+    });
     builder.build()
 }
 
@@ -648,7 +692,7 @@ mod tests {
     #[test]
     fn all_setting_specs_are_valid() {
         let specs = build_setting_specs();
-        assert_eq!(specs.len(), 45);
+        assert_eq!(specs.len(), 49);
         for built in specs {
             built
                 .spec
@@ -723,6 +767,10 @@ mod tests {
         assert!(defaults.soulbound_enabled);
         assert!(defaults.soulbound_decrement_level);
         assert_eq!(defaults.soulbound_durability_penalty_percent, 10);
+        assert!(defaults.pet_protection_enabled);
+        assert!(defaults.pet_protection_own_pets);
+        assert!(!defaults.pet_protection_all_pets);
+        assert!(defaults.pet_protection_villagers);
 
         let specs = build_setting_specs();
         let sneak_spec = specs
