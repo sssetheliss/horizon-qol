@@ -15,6 +15,7 @@ mod auto_smelt;
 mod leaf_decay;
 mod ore_veins;
 mod ores;
+mod replant;
 mod settings;
 mod tree;
 mod vein_mining;
@@ -26,8 +27,8 @@ use std::sync::{Arc, Mutex, RwLock};
 use mod_api::{
     self, BiomeModifierOperation, BiomeSelector, BlockDropsEvent, BlockKey, BlockState,
     BreakBlockEvent, DimensionKey, EntityRef, Flow, GameMode, Hooks, HostBlockStates, HostSide,
-    Identifier, ItemStack, LevelHost, LevelLoadEvent, LevelRef, LevelTickPostEvent, PlayerRef,
-    Registrar, RegistrationContext, ServerHost, TagsUpdatedEvent,
+    Identifier, ItemExpireEvent, ItemKey, ItemStack, LevelHost, LevelLoadEvent, LevelRef,
+    LevelTickPostEvent, PlayerRef, Registrar, RegistrationContext, ServerHost, TagsUpdatedEvent,
 };
 
 use crate::auto_smelt::AutoSmeltCache;
@@ -37,10 +38,15 @@ use crate::ores::{
     TAG_C_ORES, TAG_CUSTOM_ORES, TAG_FORGE_ORES, TAG_ORE_BLACKLIST, VANILLA_ORE_TAGS,
     is_ore_id_fallback, is_pickaxe_item_id, ore_family_from_block_id, ore_family_from_tags,
 };
+use crate::replant::{
+    find_base_positions, is_plantable_sapling_id, is_valid_soil_for_sapling,
+    sapling_block_id_for_log,
+};
 use crate::settings::RuntimeSettings;
 use crate::tree::{
-    MAX_HEIGHT, MAX_HORIZ_RADIUS, collect_tree_logs, has_natural_canopy, is_axe_item_id,
-    is_leaf_block, is_natural_canopy_block, should_fell, tree_kind_for_block,
+    MAX_HEIGHT, MAX_HORIZ_RADIUS, TreeSpecies, block_matches_species, collect_tree_logs,
+    has_natural_canopy, is_axe_item_id, is_leaf_block, is_natural_canopy_block, should_fell,
+    tree_species_for_block,
 };
 use crate::vein_mining::{
     MAX_VEIN_SEARCH_RADIUS, collect_vein_ores, max_ores_for_level, vein_mining_level,
@@ -120,6 +126,66 @@ impl HorizonQol {
                 level.award_experience(host, x, y, z, active.experience);
             }
         }
+    }
+
+    fn replant_tree_bases(
+        &self,
+        host: &mut dyn ServerHost,
+        level: LevelRef,
+        player: PlayerRef,
+        broken_logs: &[[i32; 3]],
+        origin_y: i32,
+        sapling_id: &str,
+    ) {
+        let Ok(ident) = Identifier::parse(sapling_id) else {
+            return;
+        };
+        let Some(sapling_block) = host.block_key(sapling_id) else {
+            return;
+        };
+        let Some(sapling_state) = host.block_state_default(sapling_block) else {
+            return;
+        };
+        let sapling_item = host
+            .block_item(sapling_block)
+            .or_else(|| host.item_key(&ident));
+        let Some(sapling_item) = sapling_item else {
+            return;
+        };
+
+        for base_pos in find_base_positions(broken_logs, origin_y) {
+            if !can_plant_sapling_at(host, level, base_pos, sapling_id) {
+                continue;
+            }
+            let consumed = self.consume_sapling_from_bulk_drops(sapling_item)
+                || consume_sapling_from_player(host, player, sapling_item);
+            if consumed {
+                let _ = level.place_block(host, base_pos, sapling_state, false);
+            }
+        }
+    }
+
+    fn consume_sapling_from_bulk_drops(&self, sapling_item: ItemKey) -> bool {
+        let Ok(mut guard) = self.active_bulk_break.lock() else {
+            return false;
+        };
+        let Some(active) = guard.as_mut() else {
+            return false;
+        };
+        if let Some(idx) = active
+            .drops
+            .iter()
+            .position(|stack| stack.item() == sapling_item && stack.count() > 0)
+        {
+            let count = active.drops[idx].count();
+            if count <= 1 {
+                active.drops.remove(idx);
+            } else {
+                let _ = active.drops[idx].set_count(count - 1);
+            }
+            return true;
+        }
+        false
     }
 
     fn try_vein_mine(
@@ -286,8 +352,9 @@ impl Hooks for HorizonQol {
 
         let settings = self.refresh_settings(host);
         let origin_id = origin_block.id(host);
-        let is_log = tree_kind_for_block(&origin_id).is_some()
-            || is_in_tag(host, origin_block, "minecraft:logs");
+        let in_logs_tag = is_in_tag(host, origin_block, "minecraft:logs");
+        let species = tree_species_for_block(&origin_id, in_logs_tag, settings.modded_trees);
+        let is_log = species.is_some() || in_logs_tag;
         if !is_log {
             return self.try_vein_mine(host, player, level, origin, origin_block, settings);
         }
@@ -310,7 +377,7 @@ impl Hooks for HorizonQol {
             return Flow::Continue;
         }
 
-        let Some(kind) = tree_kind_for_block(&origin_id) else {
+        let Some(species) = species else {
             self.enqueue_decay(level, host, settings, &[origin], breaker_entity);
             return Flow::Continue;
         };
@@ -323,7 +390,7 @@ impl Hooks for HorizonQol {
             |pos| {
                 level
                     .block(host, pos)
-                    .is_some_and(|block| tree_kind_for_block(&block.id(host)) == Some(kind))
+                    .is_some_and(|block| block_matches_species(&block.id(host), &species))
             },
         );
 
@@ -338,10 +405,14 @@ impl Hooks for HorizonQol {
                     return false;
                 };
                 let id = block.id(host);
-                if !is_natural_canopy_block(&id, kind) {
+                let matches = match &species {
+                    TreeSpecies::Vanilla(kind) => is_natural_canopy_block(&id, *kind),
+                    TreeSpecies::Modded(_) => is_in_tag(host, block, "minecraft:leaves"),
+                };
+                if !matches {
                     return false;
                 }
-                if is_leaf_block(&id) {
+                if is_leaf_block(&id) || is_in_tag(host, block, "minecraft:leaves") {
                     return level.block_property(host, pos, "persistent").as_deref()
                         != Some("true");
                 }
@@ -384,12 +455,51 @@ impl Hooks for HorizonQol {
             }
         }
 
+        if settings.sapling_replant_enabled
+            && settings.sapling_replant_on_fell
+            && let Some(sapling_id) = sapling_block_id_for_log(&origin_id)
+        {
+            self.replant_tree_bases(host, level, player, &broken_logs, origin[1], &sapling_id);
+        }
+
         self.flush_bulk_break(host, level, origin);
 
         self.enqueue_decay(level, host, settings, &broken_logs, breaker_entity);
 
         // The origin log was already broken by the loop above.
         Flow::Cancel
+    }
+
+    fn item_expire(&self, host: &mut dyn ServerHost, event: &mut ItemExpireEvent<'_>) {
+        let settings = self.refresh_settings(host);
+        if !settings.sapling_replant_enabled || !settings.sapling_replant_on_despawn {
+            return;
+        }
+        let item_key = event.stack.item();
+        let item_id = item_key.id(host);
+        let in_tag = is_item_in_tag(host, item_key, "minecraft:saplings");
+        if !is_plantable_sapling_id(&item_id, in_tag) {
+            return;
+        }
+        let Some(block_key) = host.item_block(item_key) else {
+            return;
+        };
+        let Some(entity) = host.entity(event.entity) else {
+            return;
+        };
+        let Some(level) = entity.level(host) else {
+            return;
+        };
+        let Some(pos) = entity.block_position(host) else {
+            return;
+        };
+        let sapling_id = block_key.id(host);
+        if !can_plant_sapling_at(host, level, pos, &sapling_id) {
+            return;
+        }
+        if let Some(state) = host.block_state_default(block_key) {
+            let _ = level.place_block(host, pos, state, false);
+        }
     }
 
     fn block_drops(&self, _: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) -> Flow {
@@ -541,6 +651,71 @@ fn can_harvest_state(
 
 fn is_in_tag(host: &dyn ServerHost, block: mod_api::BlockKey, tag: &str) -> bool {
     host.block_in_tag(block, tag) == Some(true)
+}
+
+fn is_item_in_tag(host: &dyn ServerHost, item: ItemKey, tag: &str) -> bool {
+    let tags = host.tags();
+    if let Ok(id) = Identifier::parse(tag)
+        && let Some(tag_key) = tags.key(&id)
+    {
+        return tags.is_in_tag(item, tag_key) == Some(true);
+    }
+    false
+}
+
+fn can_plant_sapling_at(
+    host: &dyn ServerHost,
+    level: LevelRef,
+    pos: [i32; 3],
+    sapling_id: &str,
+) -> bool {
+    if !level.is_loaded(host, pos) {
+        return false;
+    }
+    let Some(state) = level.block_state(host, pos) else {
+        return false;
+    };
+    if host.block_states().is_air(state) != Some(true) {
+        return false;
+    }
+    let below = [pos[0], pos[1] - 1, pos[2]];
+    let Some(soil) = level.block(host, below) else {
+        return false;
+    };
+    let soil_id = soil.id(host);
+    let in_dirt = is_in_tag(host, soil, "minecraft:dirt");
+    let in_nylium = is_in_tag(host, soil, "minecraft:nylium");
+    is_valid_soil_for_sapling(sapling_id, &soil_id, in_dirt, in_nylium)
+}
+
+fn consume_sapling_from_player(
+    host: &mut dyn ServerHost,
+    player: PlayerRef,
+    sapling_item: ItemKey,
+) -> bool {
+    let Some(slots) = player.inventory_slots(host) else {
+        return false;
+    };
+    for (slot, mut stack) in slots {
+        if slot >= 36 && slot != 40 {
+            continue;
+        }
+        if stack.item() != sapling_item {
+            continue;
+        }
+        let count = stack.count();
+        let next = if count <= 1 {
+            None
+        } else if stack.set_count(count - 1).is_ok() {
+            Some(stack)
+        } else {
+            continue;
+        };
+        if player.set_inventory_slot(host, slot, next).is_ok() {
+            return true;
+        }
+    }
+    false
 }
 
 fn is_ready_leaf(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> bool {

@@ -8,12 +8,15 @@ A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/
 
 - **Tree Felling**
   - Breaks connected same-species logs/stems upward from the chopped block (`dy >= 0`, so buried roots and wooden floors are untouched).
-  - Supports all vanilla logs (oak, spruce, birch, jungle, acacia, dark oak, mangrove, cherry, pale oak) plus Nether crimson and warped stems.
+  - Supports all vanilla logs (oak, spruce, birch, jungle, acacia, dark oak, mangrove, cherry, pale oak), Nether crimson and warped stems, and (optionally) non-stripped modded logs in `#minecraft:logs`.
   - Uses `PlayerRef::destroy_block`, preserving vanilla tool durability, enchantments, loot tables, statistics, exhaustion, and spawn protection.
   - Optional axe requirement (stops cleanly if your axe breaks mid-tree).
-  - Optional natural canopy check (matching non-persistent leaves or Nether wart blocks) so log cabins are not accidentally felled.
+  - Optional natural canopy check (matching non-persistent leaves or Nether wart blocks, or `#minecraft:leaves` for modded trees) so log cabins are not accidentally felled.
   - Merges drops and XP at the chopped base block.
   - Configurable sneak mode: hold Sneak to single-chop, hold Sneak to fell, or always fell (default).
+- **Sapling Auto-Replant**
+  - Replants matching saplings, propagules, or Nether fungi at felled 1×1 and 2×2 trunk bases over valid soil by consuming one sapling from felled drops or player inventory.
+  - Automatically plants dropped saplings resting on valid soil right before they despawn (`Hooks::item_expire`).
 - **Fast Leaf Decay**
   - Queues broken log positions (both from full tree felling and single-log chops).
   - After a short configurable delay, flood-fills unsupported non-persistent leaves (`persistent = false`, `distance = 7`) within a configurable radius and per-tick budget.

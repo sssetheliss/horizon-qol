@@ -46,6 +46,41 @@ pub fn tree_kind_for_block(block_id: &str) -> Option<TreeKind> {
     }
 }
 
+/// Tree species identifier supporting both vanilla trees and tag-discovered modded logs.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum TreeSpecies {
+    Vanilla(TreeKind),
+    Modded(String),
+}
+
+/// Classifies a broken block as a vanilla or modded tree species.
+///
+/// Modded logs must belong to `#minecraft:logs` and avoid `stripped_` building-log names.
+pub fn tree_species_for_block(
+    block_id: &str,
+    in_logs_tag: bool,
+    allow_modded: bool,
+) -> Option<TreeSpecies> {
+    if let Some(kind) = tree_kind_for_block(block_id) {
+        return Some(TreeSpecies::Vanilla(kind));
+    }
+    if allow_modded && in_logs_tag && !block_id.starts_with("minecraft:") {
+        let path = block_id.split_once(':').map_or(block_id, |(_, p)| p);
+        if !path.starts_with("stripped_") {
+            return Some(TreeSpecies::Modded(block_id.to_owned()));
+        }
+    }
+    None
+}
+
+/// Returns `true` if `block_id` matches the target `species`.
+pub fn block_matches_species(block_id: &str, species: &TreeSpecies) -> bool {
+    match species {
+        TreeSpecies::Vanilla(kind) => tree_kind_for_block(block_id) == Some(*kind),
+        TreeSpecies::Modded(id) => block_id == id,
+    }
+}
+
 /// Returns `true` if `block_id` is a natural canopy block for `kind`.
 pub fn is_natural_canopy_block(block_id: &str, kind: TreeKind) -> bool {
     match kind {
@@ -314,5 +349,40 @@ mod tests {
         assert!(is_axe_item_id("othermod:emerald_axe"));
         assert!(!is_axe_item_id("minecraft:iron_pickaxe"));
         assert!(!is_axe_item_id("minecraft:oak_log"));
+    }
+
+    #[test]
+    fn supports_modded_logs_and_excludes_stripped() {
+        assert_eq!(
+            tree_species_for_block("minecraft:oak_log", true, true),
+            Some(TreeSpecies::Vanilla(TreeKind::Oak))
+        );
+        let modded = tree_species_for_block("regions_unexplored:redwood_log", true, true);
+        assert_eq!(
+            modded,
+            Some(TreeSpecies::Modded(
+                "regions_unexplored:redwood_log".to_owned()
+            ))
+        );
+        assert!(block_matches_species(
+            "regions_unexplored:redwood_log",
+            modded.as_ref().unwrap()
+        ));
+        assert!(!block_matches_species(
+            "regions_unexplored:cypress_log",
+            modded.as_ref().unwrap()
+        ));
+        assert_eq!(
+            tree_species_for_block("regions_unexplored:redwood_log", true, false),
+            None
+        );
+        assert_eq!(
+            tree_species_for_block("regions_unexplored:redwood_log", false, true),
+            None
+        );
+        assert_eq!(
+            tree_species_for_block("regions_unexplored:stripped_redwood_log", true, true),
+            None
+        );
     }
 }
