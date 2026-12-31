@@ -14,6 +14,7 @@
 mod anvil;
 mod auto_smelt;
 mod bonemeal;
+mod crop_harvest;
 mod death_recovery;
 mod farmland;
 mod grindstone;
@@ -55,6 +56,9 @@ use crate::auto_smelt::AutoSmeltCache;
 use crate::bonemeal::{
     BonemealPolicy, BonemealTarget, can_grow_column, classify_bonemeal_target, consume_bonemeal,
     next_nether_wart_age,
+};
+use crate::crop_harvest::{
+    deduct_seed_index, harvest_positions, is_aoe_hoe, is_harvestable_crop, max_age_from_properties,
 };
 use crate::death_recovery::{apply_to_death_drops, format_death_message};
 use crate::farmland::{FarmlandPolicy, feather_falling_level_from_boots, should_cancel_trample};
@@ -1171,6 +1175,99 @@ impl Hooks for HorizonQol {
             *event.cancellation_result = InteractionResult::Success;
             event.cancelled = true;
             return Flow::Cancel;
+        }
+
+        if settings.crop_harvest_enabled
+            && !is_sneaking
+            && let Some(clicked_block) = level.block(host, pos)
+            && let Some(props) = host.block_states().definition(clicked_block)
+            && let Some(max_age) = max_age_from_properties(&props)
+            && let Some(age) = level
+                .block_property(host, pos, "age")
+                .and_then(|v| v.parse::<u32>().ok())
+            && is_harvestable_crop(
+                &clicked_block.id(host),
+                is_in_tag(host, clicked_block, "minecraft:crops"),
+                age,
+                max_age,
+            )
+        {
+            let aoe = settings.crop_harvest_hoe_aoe
+                && event
+                    .click
+                    .stack
+                    .is_some_and(|stack| is_aoe_hoe(&stack.item().id(host)));
+            let breaker = EntityRef::from(player);
+            let mut harvested = 0usize;
+            for target_pos in harvest_positions(pos, aoe) {
+                let Some(block) = level.block(host, target_pos) else {
+                    continue;
+                };
+                let Some(target_props) = host.block_states().definition(block) else {
+                    continue;
+                };
+                let Some(target_max_age) = max_age_from_properties(&target_props) else {
+                    continue;
+                };
+                let Some(target_age) = level
+                    .block_property(host, target_pos, "age")
+                    .and_then(|v| v.parse::<u32>().ok())
+                else {
+                    continue;
+                };
+                let block_id = block.id(host);
+                let in_crops = is_in_tag(host, block, "minecraft:crops");
+                if !is_harvestable_crop(&block_id, in_crops, target_age, target_max_age) {
+                    continue;
+                };
+                let Some(state) = level.block_state(host, target_pos) else {
+                    continue;
+                };
+                let Ok(Some(mut drops)) =
+                    level.block_drops(host, target_pos, event.click.stack, Some(breaker))
+                else {
+                    continue;
+                };
+                if settings.crop_harvest_require_seed_replant {
+                    let drop_ids: Vec<(usize, String, u32)> = drops
+                        .iter()
+                        .enumerate()
+                        .map(|(i, s)| (i, s.item().id(host), s.count()))
+                        .collect();
+                    let drop_refs: Vec<(usize, &str, u32)> = drop_ids
+                        .iter()
+                        .map(|(i, id, c)| (*i, id.as_str(), *c))
+                        .collect();
+                    let Some(seed_idx) = deduct_seed_index(&drop_refs, &block_id) else {
+                        continue;
+                    };
+                    let count = drops[seed_idx].count();
+                    if count <= 1 {
+                        drops.remove(seed_idx);
+                    } else {
+                        let _ = drops[seed_idx].set_count(count - 1);
+                    }
+                }
+                let Some(reset_state) = with_block_state_property(host, state, "age", "0") else {
+                    continue;
+                };
+                if level
+                    .place_block(host, target_pos, reset_state, false)
+                    .unwrap_or(false)
+                {
+                    for stack in drops {
+                        if stack.count() > 0 {
+                            let _ = level.pop_resource(host, target_pos, stack);
+                        }
+                    }
+                    harvested += 1;
+                }
+            }
+            if harvested > 0 {
+                *event.cancellation_result = InteractionResult::Success;
+                event.cancelled = true;
+                return Flow::Cancel;
+            }
         }
         Flow::Continue
     }

@@ -193,5 +193,12 @@
   "horizon_qol.setting.hotbar_refill.blocks_and_food": "Refill Blocks & Food",
   "horizon_qol.setting.hotbar_refill.blocks_and_food.tooltip": "Refill depleted non-damageable stacks in the selected hotbar slot.",
   "horizon_qol.setting.hotbar_refill.broken_tools": "Replace Broken Tools",
-  "horizon_qol.setting.hotbar_refill.broken_tools.tooltip": "Replace a broken main-hand tool with the same item (or same tool class) with highest durability."
+  "horizon_qol.setting.hotbar_refill.broken_tools.tooltip": "Replace a broken main-hand tool with the same item (or same tool class) with highest durability.",
+  "horizon_qol.setting.crop_harvest": "Right-Click Crop Harvest",
+  "horizon_qol.setting.crop_harvest.enabled": "Enable Right-Click Harvest",
+  "horizon_qol.setting.crop_harvest.enabled.tooltip": "Right-click mature vanilla or modded age-based crops to harvest and auto-replant.",
+  "horizon_qol.setting.crop_harvest.hoe_aoe": "Iron+ Hoe 3x3 AoE",
+  "horizon_qol.setting.crop_harvest.hoe_aoe.tooltip": "Harvest a 3x3 horizontal area when right-clicking a mature crop with an iron, diamond, netherite, or higher-tier hoe.",
+  "horizon_qol.setting.crop_harvest.require_seed_replant": "Require Seed to Replant",
+  "horizon_qol.setting.crop_harvest.require_seed_replant.tooltip": "Deduct 1 matching seed/crop item from drops to replant (skips harvesting if no seed dropped)."
 }

@@ -110,6 +110,10 @@ pub const KEY_HOTBAR_REFILL_ENABLED: &str = "hotbar_refill.enabled";
 pub const KEY_HOTBAR_REFILL_BLOCKS_FOOD: &str = "hotbar_refill.blocks_and_food";
 pub const KEY_HOTBAR_REFILL_BROKEN_TOOLS: &str = "hotbar_refill.broken_tools";
 
+pub const KEY_CROP_HARVEST_ENABLED: &str = "crop_harvest.enabled";
+pub const KEY_CROP_HARVEST_HOE_AOE: &str = "crop_harvest.hoe_aoe";
+pub const KEY_CROP_HARVEST_REQUIRE_SEED: &str = "crop_harvest.require_seed_replant";
+
 pub const SNEAK_MODE_OPTIONS: [&str; 3] = [
     "horizon_qol.setting.tree_felling.sneak_mode.invert",
     "horizon_qol.setting.tree_felling.sneak_mode.require",
@@ -241,6 +245,10 @@ pub const DEFAULT_HOTBAR_REFILL_ENABLED: bool = true;
 pub const DEFAULT_HOTBAR_REFILL_BLOCKS_FOOD: bool = true;
 pub const DEFAULT_HOTBAR_REFILL_BROKEN_TOOLS: bool = true;
 
+pub const DEFAULT_CROP_HARVEST_ENABLED: bool = true;
+pub const DEFAULT_CROP_HARVEST_HOE_AOE: bool = true;
+pub const DEFAULT_CROP_HARVEST_REQUIRE_SEED: bool = true;
+
 /// Controls how Sneak interacts with tree felling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SneakMode {
@@ -359,6 +367,9 @@ pub struct RuntimeSettings {
     pub hotbar_refill_enabled: bool,
     pub hotbar_refill_blocks_food: bool,
     pub hotbar_refill_broken_tools: bool,
+    pub crop_harvest_enabled: bool,
+    pub crop_harvest_hoe_aoe: bool,
+    pub crop_harvest_require_seed_replant: bool,
 }
 
 impl Default for RuntimeSettings {
@@ -442,6 +453,9 @@ impl Default for RuntimeSettings {
             hotbar_refill_enabled: DEFAULT_HOTBAR_REFILL_ENABLED,
             hotbar_refill_blocks_food: DEFAULT_HOTBAR_REFILL_BLOCKS_FOOD,
             hotbar_refill_broken_tools: DEFAULT_HOTBAR_REFILL_BROKEN_TOOLS,
+            crop_harvest_enabled: DEFAULT_CROP_HARVEST_ENABLED,
+            crop_harvest_hoe_aoe: DEFAULT_CROP_HARVEST_HOE_AOE,
+            crop_harvest_require_seed_replant: DEFAULT_CROP_HARVEST_REQUIRE_SEED,
         }
     }
 }
@@ -799,6 +813,21 @@ impl RuntimeSettings {
                 KEY_HOTBAR_REFILL_BROKEN_TOOLS,
                 DEFAULT_HOTBAR_REFILL_BROKEN_TOOLS,
             ),
+            crop_harvest_enabled: read_bool(
+                &get,
+                KEY_CROP_HARVEST_ENABLED,
+                DEFAULT_CROP_HARVEST_ENABLED,
+            ),
+            crop_harvest_hoe_aoe: read_bool(
+                &get,
+                KEY_CROP_HARVEST_HOE_AOE,
+                DEFAULT_CROP_HARVEST_HOE_AOE,
+            ),
+            crop_harvest_require_seed_replant: read_bool(
+                &get,
+                KEY_CROP_HARVEST_REQUIRE_SEED,
+                DEFAULT_CROP_HARVEST_REQUIRE_SEED,
+            ),
         }
     }
 }
@@ -1013,6 +1042,11 @@ pub fn build_setting_specs() -> Vec<BuiltSettingSpec> {
         group.toggle("blocks_and_food", DEFAULT_HOTBAR_REFILL_BLOCKS_FOOD);
         group.toggle("broken_tools", DEFAULT_HOTBAR_REFILL_BROKEN_TOOLS);
     });
+    builder.group("crop_harvest", |group| {
+        group.toggle("enabled", DEFAULT_CROP_HARVEST_ENABLED);
+        group.toggle("hoe_aoe", DEFAULT_CROP_HARVEST_HOE_AOE);
+        group.toggle("require_seed_replant", DEFAULT_CROP_HARVEST_REQUIRE_SEED);
+    });
     builder.build()
 }
 
@@ -1041,7 +1075,7 @@ mod tests {
     #[test]
     fn all_setting_specs_are_valid() {
         let specs = build_setting_specs();
-        assert_eq!(specs.len(), 78);
+        assert_eq!(specs.len(), 81);
         for built in specs {
             built
                 .spec
@@ -1149,6 +1183,9 @@ mod tests {
         assert!(defaults.hotbar_refill_enabled);
         assert!(defaults.hotbar_refill_blocks_food);
         assert!(defaults.hotbar_refill_broken_tools);
+        assert!(defaults.crop_harvest_enabled);
+        assert!(defaults.crop_harvest_hoe_aoe);
+        assert!(defaults.crop_harvest_require_seed_replant);
 
         let specs = build_setting_specs();
         let sneak_spec = specs
