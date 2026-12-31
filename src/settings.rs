@@ -114,6 +114,12 @@ pub const KEY_CROP_HARVEST_ENABLED: &str = "crop_harvest.enabled";
 pub const KEY_CROP_HARVEST_HOE_AOE: &str = "crop_harvest.hoe_aoe";
 pub const KEY_CROP_HARVEST_REQUIRE_SEED: &str = "crop_harvest.require_seed_replant";
 
+pub const KEY_INTERACTIONS_DOUBLE_DOORS: &str = "interactions.double_doors";
+pub const KEY_INTERACTIONS_SYNC_TRAPDOORS: &str = "interactions.sync_trapdoors";
+pub const KEY_INTERACTIONS_SYNC_FENCE_GATES: &str = "interactions.sync_fence_gates";
+pub const KEY_INTERACTIONS_CLICK_THROUGH_SIGNS: &str = "interactions.click_through_signs";
+pub const KEY_INTERACTIONS_CLICK_THROUGH_FRAMES: &str = "interactions.click_through_item_frames";
+
 pub const SNEAK_MODE_OPTIONS: [&str; 3] = [
     "horizon_qol.setting.tree_felling.sneak_mode.invert",
     "horizon_qol.setting.tree_felling.sneak_mode.require",
@@ -249,6 +255,12 @@ pub const DEFAULT_CROP_HARVEST_ENABLED: bool = true;
 pub const DEFAULT_CROP_HARVEST_HOE_AOE: bool = true;
 pub const DEFAULT_CROP_HARVEST_REQUIRE_SEED: bool = true;
 
+pub const DEFAULT_INTERACTIONS_DOUBLE_DOORS: bool = true;
+pub const DEFAULT_INTERACTIONS_SYNC_TRAPDOORS: bool = true;
+pub const DEFAULT_INTERACTIONS_SYNC_FENCE_GATES: bool = true;
+pub const DEFAULT_INTERACTIONS_CLICK_THROUGH_SIGNS: bool = true;
+pub const DEFAULT_INTERACTIONS_CLICK_THROUGH_FRAMES: bool = true;
+
 /// Controls how Sneak interacts with tree felling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SneakMode {
@@ -370,6 +382,11 @@ pub struct RuntimeSettings {
     pub crop_harvest_enabled: bool,
     pub crop_harvest_hoe_aoe: bool,
     pub crop_harvest_require_seed_replant: bool,
+    pub double_doors: bool,
+    pub sync_trapdoors: bool,
+    pub sync_fence_gates: bool,
+    pub click_through_signs: bool,
+    pub click_through_item_frames: bool,
 }
 
 impl Default for RuntimeSettings {
@@ -456,6 +473,11 @@ impl Default for RuntimeSettings {
             crop_harvest_enabled: DEFAULT_CROP_HARVEST_ENABLED,
             crop_harvest_hoe_aoe: DEFAULT_CROP_HARVEST_HOE_AOE,
             crop_harvest_require_seed_replant: DEFAULT_CROP_HARVEST_REQUIRE_SEED,
+            double_doors: DEFAULT_INTERACTIONS_DOUBLE_DOORS,
+            sync_trapdoors: DEFAULT_INTERACTIONS_SYNC_TRAPDOORS,
+            sync_fence_gates: DEFAULT_INTERACTIONS_SYNC_FENCE_GATES,
+            click_through_signs: DEFAULT_INTERACTIONS_CLICK_THROUGH_SIGNS,
+            click_through_item_frames: DEFAULT_INTERACTIONS_CLICK_THROUGH_FRAMES,
         }
     }
 }
@@ -828,6 +850,31 @@ impl RuntimeSettings {
                 KEY_CROP_HARVEST_REQUIRE_SEED,
                 DEFAULT_CROP_HARVEST_REQUIRE_SEED,
             ),
+            double_doors: read_bool(
+                &get,
+                KEY_INTERACTIONS_DOUBLE_DOORS,
+                DEFAULT_INTERACTIONS_DOUBLE_DOORS,
+            ),
+            sync_trapdoors: read_bool(
+                &get,
+                KEY_INTERACTIONS_SYNC_TRAPDOORS,
+                DEFAULT_INTERACTIONS_SYNC_TRAPDOORS,
+            ),
+            sync_fence_gates: read_bool(
+                &get,
+                KEY_INTERACTIONS_SYNC_FENCE_GATES,
+                DEFAULT_INTERACTIONS_SYNC_FENCE_GATES,
+            ),
+            click_through_signs: read_bool(
+                &get,
+                KEY_INTERACTIONS_CLICK_THROUGH_SIGNS,
+                DEFAULT_INTERACTIONS_CLICK_THROUGH_SIGNS,
+            ),
+            click_through_item_frames: read_bool(
+                &get,
+                KEY_INTERACTIONS_CLICK_THROUGH_FRAMES,
+                DEFAULT_INTERACTIONS_CLICK_THROUGH_FRAMES,
+            ),
         }
     }
 }
@@ -1047,6 +1094,19 @@ pub fn build_setting_specs() -> Vec<BuiltSettingSpec> {
         group.toggle("hoe_aoe", DEFAULT_CROP_HARVEST_HOE_AOE);
         group.toggle("require_seed_replant", DEFAULT_CROP_HARVEST_REQUIRE_SEED);
     });
+    builder.group("interactions", |group| {
+        group.toggle("double_doors", DEFAULT_INTERACTIONS_DOUBLE_DOORS);
+        group.toggle("sync_trapdoors", DEFAULT_INTERACTIONS_SYNC_TRAPDOORS);
+        group.toggle("sync_fence_gates", DEFAULT_INTERACTIONS_SYNC_FENCE_GATES);
+        group.toggle(
+            "click_through_signs",
+            DEFAULT_INTERACTIONS_CLICK_THROUGH_SIGNS,
+        );
+        group.toggle(
+            "click_through_item_frames",
+            DEFAULT_INTERACTIONS_CLICK_THROUGH_FRAMES,
+        );
+    });
     builder.build()
 }
 
@@ -1075,7 +1135,7 @@ mod tests {
     #[test]
     fn all_setting_specs_are_valid() {
         let specs = build_setting_specs();
-        assert_eq!(specs.len(), 81);
+        assert_eq!(specs.len(), 86);
         for built in specs {
             built
                 .spec
@@ -1186,6 +1246,11 @@ mod tests {
         assert!(defaults.crop_harvest_enabled);
         assert!(defaults.crop_harvest_hoe_aoe);
         assert!(defaults.crop_harvest_require_seed_replant);
+        assert!(defaults.double_doors);
+        assert!(defaults.sync_trapdoors);
+        assert!(defaults.sync_fence_gates);
+        assert!(defaults.click_through_signs);
+        assert!(defaults.click_through_item_frames);
 
         let specs = build_setting_specs();
         let sneak_spec = specs
