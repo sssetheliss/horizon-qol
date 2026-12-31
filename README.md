@@ -58,6 +58,8 @@ A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/
   - Blocks accidental attacks on your tamed pets (optionally all tamed pets), villagers, and wandering traders (`Hooks::attack_entity`). Hold Sneak to intentionally bypass protection.
 - **Farmland Trample Protection**
   - Prevents trampling farmland back into dirt (`Hooks::farmland_trample`). Defaults to protecting players wearing Feather Falling boots and all mobs, with modes for always protecting players or everyone.
+- **Expanded Bonemeal**
+  - Lets bonemeal grow Sugar Cane, Cactus (up to a configurable max height, default `3`), and Nether Wart, and replicate `#minecraft:small_flowers` and lily pads (`Hooks::bonemeal`).
 - **In-Game Settings**
   - All options are registered under **Options > Mods > Horizon QoL > Config** with English translations in `assets/horizon_qol/lang/en_us.json`.
 
