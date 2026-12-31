@@ -7,6 +7,7 @@
 use mod_api::{BuiltSettingSpec, Host, Registrar, ServerHost, SettingSpecBuilder};
 
 use crate::death_recovery::DropLifetime;
+use crate::grindstone::ExtractMode;
 
 /// Mod identifier matching `horizon-mod.toml`.
 pub const MOD_ID: &str = "horizon_qol";
@@ -57,6 +58,11 @@ pub const KEY_DEATH_RECOVERY_SEND_COORDS: &str = "death_recovery.send_coordinate
 pub const KEY_DEATH_RECOVERY_DROP_LIFETIME: &str = "death_recovery.drop_lifetime";
 pub const KEY_DEATH_RECOVERY_OWNER_ONLY: &str = "death_recovery.owner_only_pickup";
 
+pub const KEY_GRINDSTONE_ENABLED: &str = "grindstone.enabled";
+pub const KEY_GRINDSTONE_EXTRACT_MODE: &str = "grindstone.extract_mode";
+pub const KEY_GRINDSTONE_CONSUME_ITEM: &str = "grindstone.consume_source_item";
+pub const KEY_GRINDSTONE_ALLOW_CURSES: &str = "grindstone.allow_curses";
+
 pub const SNEAK_MODE_OPTIONS: [&str; 3] = [
     "horizon_qol.setting.tree_felling.sneak_mode.invert",
     "horizon_qol.setting.tree_felling.sneak_mode.require",
@@ -68,6 +74,11 @@ pub const DROP_LIFETIME_OPTIONS: [&str; 4] = [
     "horizon_qol.setting.death_recovery.drop_lifetime.extended_15m",
     "horizon_qol.setting.death_recovery.drop_lifetime.extended_30m",
     "horizon_qol.setting.death_recovery.drop_lifetime.unlimited",
+];
+
+pub const EXTRACT_MODE_OPTIONS: [&str; 2] = [
+    "horizon_qol.setting.grindstone.extract_mode.first",
+    "horizon_qol.setting.grindstone.extract_mode.all",
 ];
 
 pub const DEFAULT_TREE_FELLING_ENABLED: bool = true;
@@ -115,6 +126,11 @@ pub const DEFAULT_DEATH_RECOVERY_ENABLED: bool = true;
 pub const DEFAULT_DEATH_RECOVERY_SEND_COORDS: bool = true;
 pub const DEFAULT_DEATH_RECOVERY_DROP_LIFETIME: DropLifetime = DropLifetime::Unlimited;
 pub const DEFAULT_DEATH_RECOVERY_OWNER_ONLY: bool = false;
+
+pub const DEFAULT_GRINDSTONE_ENABLED: bool = true;
+pub const DEFAULT_GRINDSTONE_EXTRACT_MODE: ExtractMode = ExtractMode::First;
+pub const DEFAULT_GRINDSTONE_CONSUME_ITEM: bool = false;
+pub const DEFAULT_GRINDSTONE_ALLOW_CURSES: bool = false;
 
 /// Controls how Sneak interacts with tree felling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -194,6 +210,10 @@ pub struct RuntimeSettings {
     pub death_recovery_send_coords: bool,
     pub death_recovery_drop_lifetime: DropLifetime,
     pub death_recovery_owner_only: bool,
+    pub grindstone_enabled: bool,
+    pub grindstone_extract_mode: ExtractMode,
+    pub grindstone_consume_item: bool,
+    pub grindstone_allow_curses: bool,
 }
 
 impl Default for RuntimeSettings {
@@ -237,6 +257,10 @@ impl Default for RuntimeSettings {
             death_recovery_send_coords: DEFAULT_DEATH_RECOVERY_SEND_COORDS,
             death_recovery_drop_lifetime: DEFAULT_DEATH_RECOVERY_DROP_LIFETIME,
             death_recovery_owner_only: DEFAULT_DEATH_RECOVERY_OWNER_ONLY,
+            grindstone_enabled: DEFAULT_GRINDSTONE_ENABLED,
+            grindstone_extract_mode: DEFAULT_GRINDSTONE_EXTRACT_MODE,
+            grindstone_consume_item: DEFAULT_GRINDSTONE_CONSUME_ITEM,
+            grindstone_allow_curses: DEFAULT_GRINDSTONE_ALLOW_CURSES,
         }
     }
 }
@@ -423,6 +447,20 @@ impl RuntimeSettings {
                 KEY_DEATH_RECOVERY_OWNER_ONLY,
                 DEFAULT_DEATH_RECOVERY_OWNER_ONLY,
             ),
+            grindstone_enabled: read_bool(&get, KEY_GRINDSTONE_ENABLED, DEFAULT_GRINDSTONE_ENABLED),
+            grindstone_extract_mode: get(KEY_GRINDSTONE_EXTRACT_MODE)
+                .and_then(|raw| ExtractMode::parse_stored(&raw))
+                .unwrap_or(DEFAULT_GRINDSTONE_EXTRACT_MODE),
+            grindstone_consume_item: read_bool(
+                &get,
+                KEY_GRINDSTONE_CONSUME_ITEM,
+                DEFAULT_GRINDSTONE_CONSUME_ITEM,
+            ),
+            grindstone_allow_curses: read_bool(
+                &get,
+                KEY_GRINDSTONE_ALLOW_CURSES,
+                DEFAULT_GRINDSTONE_ALLOW_CURSES,
+            ),
         }
     }
 }
@@ -533,6 +571,16 @@ pub fn build_setting_specs() -> Vec<BuiltSettingSpec> {
         );
         group.toggle("owner_only_pickup", DEFAULT_DEATH_RECOVERY_OWNER_ONLY);
     });
+    builder.group("grindstone", |group| {
+        group.toggle("enabled", DEFAULT_GRINDSTONE_ENABLED);
+        group.choice(
+            "extract_mode",
+            EXTRACT_MODE_OPTIONS,
+            DEFAULT_GRINDSTONE_EXTRACT_MODE as usize,
+        );
+        group.toggle("consume_source_item", DEFAULT_GRINDSTONE_CONSUME_ITEM);
+        group.toggle("allow_curses", DEFAULT_GRINDSTONE_ALLOW_CURSES);
+    });
     builder.build()
 }
 
@@ -561,7 +609,7 @@ mod tests {
     #[test]
     fn all_setting_specs_are_valid() {
         let specs = build_setting_specs();
-        assert_eq!(specs.len(), 38);
+        assert_eq!(specs.len(), 42);
         for built in specs {
             built
                 .spec
@@ -629,6 +677,10 @@ mod tests {
             DropLifetime::Unlimited
         );
         assert!(!defaults.death_recovery_owner_only);
+        assert!(defaults.grindstone_enabled);
+        assert_eq!(defaults.grindstone_extract_mode, ExtractMode::First);
+        assert!(!defaults.grindstone_consume_item);
+        assert!(!defaults.grindstone_allow_curses);
 
         let specs = build_setting_specs();
         let sneak_spec = specs

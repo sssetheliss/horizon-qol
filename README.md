@@ -48,6 +48,9 @@ A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/
 - **Death Recovery Comfort**
   - Whispers your exact death coordinates and dimension in chat on death (`Hooks::player_died`).
   - Protects player death drops with a configurable despawn timer (vanilla 5m, 15m, 30m, or unlimited by default) and optional owner-only pickup (`Hooks::living_drops`).
+- **Grindstone Enchantment Extraction**
+  - Place an enchanted item (or multi-enchanted book) in the top Grindstone slot and a plain Book in the bottom slot to extract enchantments onto an Enchanted Book (`Hooks::grindstone_place` / `grindstone_take`).
+  - Supports extracting either one enchantment at a time (default) or all eligible enchantments at once, optional source-item consumption, and optional curse extraction; awards `0` XP.
 - **In-Game Settings**
   - All options are registered under **Options > Mods > Horizon QoL > Config** with English translations in `assets/horizon_qol/lang/en_us.json`.
 

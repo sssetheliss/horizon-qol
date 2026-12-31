@@ -91,5 +91,16 @@
   "horizon_qol.setting.death_recovery.drop_lifetime.extended_30m": "Extended (30 Minutes)",
   "horizon_qol.setting.death_recovery.drop_lifetime.unlimited": "Unlimited (Never Despawn)",
   "horizon_qol.setting.death_recovery.owner_only_pickup": "Owner-Only Pickup",
-  "horizon_qol.setting.death_recovery.owner_only_pickup.tooltip": "Restrict player death drops so only the deceased player can pick them up."
+  "horizon_qol.setting.death_recovery.owner_only_pickup.tooltip": "Restrict player death drops so only the deceased player can pick them up.",
+  "horizon_qol.setting.grindstone": "Grindstone Extraction",
+  "horizon_qol.setting.grindstone.enabled": "Enable Enchantment Extraction",
+  "horizon_qol.setting.grindstone.enabled.tooltip": "Place an enchanted item (or multi-enchanted book) on top and a plain Book below to extract enchantments onto an Enchanted Book.",
+  "horizon_qol.setting.grindstone.extract_mode": "Extraction Mode",
+  "horizon_qol.setting.grindstone.extract_mode.tooltip": "Choose whether to extract one enchantment at a time or all eligible enchantments at once.",
+  "horizon_qol.setting.grindstone.extract_mode.first": "First Enchantment",
+  "horizon_qol.setting.grindstone.extract_mode.all": "All Enchantments",
+  "horizon_qol.setting.grindstone.consume_source_item": "Consume Source Item",
+  "horizon_qol.setting.grindstone.consume_source_item.tooltip": "Destroy the source item when extracting its enchantments instead of returning it stripped.",
+  "horizon_qol.setting.grindstone.allow_curses": "Allow Extracting Curses",
+  "horizon_qol.setting.grindstone.allow_curses.tooltip": "Include curses when extracting enchantments onto books."
 }

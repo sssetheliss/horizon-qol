@@ -13,6 +13,7 @@
 
 mod auto_smelt;
 mod death_recovery;
+mod grindstone;
 mod leaf_decay;
 mod mob_griefing;
 mod ore_veins;
@@ -28,14 +29,20 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use mod_api::{
     self, BiomeModifierOperation, BiomeSelector, BlockDropsEvent, BlockKey, BlockState,
-    BreakBlockEvent, DimensionKey, EntityMobGriefingEvent, EntityRef, Flow, GameMode, Hooks, Host,
-    HostBlockStates, HostSide, Identifier, ItemExpireEvent, ItemKey, ItemStack, LevelHost,
-    LevelLoadEvent, LevelRef, LevelTickPostEvent, LivingDropsEvent, PlayerDiedEvent, PlayerRef,
-    Registrar, RegistrationContext, ServerHost, TagsUpdatedEvent, Text,
+    BreakBlockEvent, DimensionKey, EntityMobGriefingEvent, EntityRef, Flow, GameMode,
+    GrindstonePlaceEvent, GrindstoneTakeEvent, Hooks, Host, HostBlockStates, HostSide, Identifier,
+    ItemExpireEvent, ItemKey, ItemStack, LevelHost, LevelLoadEvent, LevelRef, LevelTickPostEvent,
+    LivingDropsEvent, PlayerDiedEvent, PlayerRef, Registrar, RegistrationContext, ServerHost,
+    TagsUpdatedEvent, Text,
 };
 
 use crate::auto_smelt::AutoSmeltCache;
 use crate::death_recovery::{apply_to_death_drops, format_death_message};
+use crate::grindstone::{
+    BOOK_ITEM_ID, COMP_ENCHANTMENTS, COMP_STORED_ENCHANTMENTS, ENCHANTED_BOOK_ITEM_ID,
+    decrement_book_stack, read_stack_enchantments, split_enchantments,
+    write_enchantments_component,
+};
 use crate::leaf_decay::LevelDecayQueue;
 use crate::mob_griefing::{MobGriefingPolicy, should_prevent_griefing};
 use crate::ore_veins::{OreVeinFeature, OreVeinsSharedState};
@@ -571,6 +578,94 @@ impl Hooks for HorizonQol {
                 event.drops,
             );
         }
+        Flow::Continue
+    }
+
+    fn grindstone_place(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut GrindstonePlaceEvent<'_>,
+    ) -> Flow {
+        let settings = self.refresh_settings(host);
+        if !settings.grindstone_enabled {
+            return Flow::Continue;
+        }
+        let (Some(top), Some(bottom)) = (&event.place.top, &event.place.bottom) else {
+            return Flow::Continue;
+        };
+        if bottom.item().id(host) != BOOK_ITEM_ID || bottom.count() == 0 {
+            return Flow::Continue;
+        }
+        let top_is_book = top.item().id(host) == ENCHANTED_BOOK_ITEM_ID;
+        let enchants = read_stack_enchantments(top, top_is_book);
+        let Some(split) = split_enchantments(
+            &enchants,
+            settings.grindstone_extract_mode,
+            settings.grindstone_allow_curses,
+            top_is_book,
+        ) else {
+            return Flow::Continue;
+        };
+        let Ok(book_id) = Identifier::parse(ENCHANTED_BOOK_ITEM_ID) else {
+            return Flow::Continue;
+        };
+        let Some(book_key) = host.item_key(&book_id) else {
+            return Flow::Continue;
+        };
+        let Some(mut out_book) = ItemStack::new(book_key, 1) else {
+            return Flow::Continue;
+        };
+        if write_enchantments_component(&mut out_book, COMP_STORED_ENCHANTMENTS, &split.extracted) {
+            event.place.output = Some(out_book);
+            event.place.xp = 0;
+        }
+        Flow::Continue
+    }
+
+    fn grindstone_take(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut GrindstoneTakeEvent<'_>,
+    ) -> Flow {
+        let settings = self.refresh_settings(host);
+        if !settings.grindstone_enabled {
+            return Flow::Continue;
+        }
+        let (Some(top), Some(bottom)) = (&event.take.top, &event.take.bottom) else {
+            return Flow::Continue;
+        };
+        if bottom.item().id(host) != BOOK_ITEM_ID || bottom.count() == 0 {
+            return Flow::Continue;
+        }
+        let top_is_book = top.item().id(host) == ENCHANTED_BOOK_ITEM_ID;
+        let enchants = read_stack_enchantments(top, top_is_book);
+        let Some(split) = split_enchantments(
+            &enchants,
+            settings.grindstone_extract_mode,
+            settings.grindstone_allow_curses,
+            top_is_book,
+        ) else {
+            return Flow::Continue;
+        };
+
+        let next_top = if settings.grindstone_consume_item {
+            None
+        } else {
+            let mut updated = top.clone();
+            let comp = if top_is_book {
+                COMP_STORED_ENCHANTMENTS
+            } else {
+                COMP_ENCHANTMENTS
+            };
+            if write_enchantments_component(&mut updated, comp, &split.remaining) {
+                Some(updated)
+            } else {
+                None
+            }
+        };
+        event.take.new_top = next_top;
+        event.take.new_bottom = decrement_book_stack(bottom);
+        event.take.xp = 0;
         Flow::Continue
     }
 
