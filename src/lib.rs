@@ -11,6 +11,7 @@
 //! - **Realistic Ore Veins**: reshapes naturally generated vanilla and modded ore blobs into
 //!   sinuous, branching, intertwining veins while preserving original spawning Y-levels.
 
+mod auto_smelt;
 mod leaf_decay;
 mod ore_veins;
 mod ores;
@@ -20,15 +21,16 @@ mod vein_mining;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 use mod_api::{
     self, BiomeModifierOperation, BiomeSelector, BlockDropsEvent, BlockKey, BlockState,
     BreakBlockEvent, DimensionKey, EntityRef, Flow, GameMode, Hooks, HostBlockStates, HostSide,
     Identifier, ItemStack, LevelHost, LevelLoadEvent, LevelRef, LevelTickPostEvent, PlayerRef,
-    Registrar, RegistrationContext, ServerHost,
+    Registrar, RegistrationContext, ServerHost, TagsUpdatedEvent,
 };
 
+use crate::auto_smelt::AutoSmeltCache;
 use crate::leaf_decay::LevelDecayQueue;
 use crate::ore_veins::{OreVeinFeature, OreVeinsSharedState};
 use crate::ores::{
@@ -50,6 +52,8 @@ struct HorizonQol {
     active_bulk_break: Mutex<Option<ActiveBulkBreak>>,
     decay_queues: Mutex<HashMap<DimensionKey, LevelDecayQueue<EntityRef>>>,
     ore_veins: Arc<OreVeinsSharedState>,
+    auto_smelt: AutoSmeltCache,
+    cached_settings: RwLock<RuntimeSettings>,
 }
 
 struct ActiveBulkBreak {
@@ -68,6 +72,21 @@ impl Drop for BusyGuard<'_> {
 }
 
 impl HorizonQol {
+    fn refresh_settings(&self, host: &dyn ServerHost) -> RuntimeSettings {
+        let settings = RuntimeSettings::read(host);
+        if let Ok(mut guard) = self.cached_settings.write() {
+            *guard = settings;
+        }
+        settings
+    }
+
+    fn read_cached_settings(&self) -> RuntimeSettings {
+        self.cached_settings
+            .read()
+            .map(|guard| *guard)
+            .unwrap_or_default()
+    }
+
     fn enqueue_decay(
         &self,
         level: LevelRef,
@@ -237,8 +256,15 @@ impl Hooks for HorizonQol {
     }
 
     fn level_load(&self, host: &mut dyn ServerHost, _event: &mut LevelLoadEvent<'_>) {
-        let settings = RuntimeSettings::read(host);
+        let settings = self.refresh_settings(host);
         self.ore_veins.refresh_from_host(host, settings);
+        self.auto_smelt.refresh_from_host(host);
+    }
+
+    fn tags_updated(&self, side: HostSide, _event: &mut TagsUpdatedEvent) {
+        if let HostSide::Server(host) = side {
+            self.auto_smelt.refresh_from_host(host);
+        }
     }
 
     fn break_block(&self, host: &mut dyn ServerHost, event: &mut BreakBlockEvent<'_>) -> Flow {
@@ -258,7 +284,7 @@ impl Hooks for HorizonQol {
             return Flow::Continue;
         };
 
-        let settings = RuntimeSettings::read(host);
+        let settings = self.refresh_settings(host);
         let origin_id = origin_block.id(host);
         let is_log = tree_kind_for_block(&origin_id).is_some()
             || is_in_tag(host, origin_block, "minecraft:logs");
@@ -367,6 +393,16 @@ impl Hooks for HorizonQol {
     }
 
     fn block_drops(&self, _: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) -> Flow {
+        let settings = self.read_cached_settings();
+        if let Some(tool) = event.tool
+            && event.breaker.is_some()
+        {
+            let xp = self.auto_smelt.apply_to_drops(tool, settings, event.drops);
+            if xp > 0 {
+                event.experience = event.experience.saturating_add(xp);
+            }
+        }
+
         if !self.busy.load(Ordering::Relaxed) {
             return Flow::Continue;
         }
@@ -400,7 +436,7 @@ impl Hooks for HorizonQol {
             return;
         };
 
-        let settings = RuntimeSettings::read(host);
+        let settings = self.refresh_settings(host);
         if !settings.fast_leaf_decay_enabled {
             return;
         }

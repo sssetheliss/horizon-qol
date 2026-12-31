@@ -34,6 +34,11 @@ A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/
   - Slightly richer net (default richness `1.75`) while thinning redundant tiny blobs when 3+ clusters of the same ore share a Y-band (rare 1–2 cluster ores are never dissolved).
   - Braids nearby distinct ore families along shared fracture corridors, skips vanilla `OreVeinifier` mega-veins, swaps stone/deepslate variants across Y=0, never overwrites caves/fluids/bedrock/structures, and keeps `minecraft:ancient_debris` strictly buried.
   - Applies only to newly generated chunks; existing chunks remain untouched.
+- **Auto-Smelt Enchantment**
+  - Data-driven non-treasure enchantment (`horizon_qol:auto_smelt`, Level I) for pickaxes, shovels, and axes (`#horizon_qol:auto_smelt_tools`), available from the enchanting table, villagers, and loot chests.
+  - Mutually exclusive with Silk Touch (`#horizon_qol:exclusive_set/auto_smelt`); optional Fortune synergy (enabled by default).
+  - Looks up live `minecraft:smelting` recipes dynamically at runtime (no hardcoded vanilla tables; works with modded ores and blocks automatically) and awards recipe XP with fractional accumulation.
+  - Stacks seamlessly with **Vein Mining** and **Tree Felling** so bulk-mined drops smelt and merge at the origin block.
 - **In-Game Settings**
   - All options are registered under **Options > Mods > Horizon QoL > Config** with English translations in `assets/horizon_qol/lang/en_us.json`.
 

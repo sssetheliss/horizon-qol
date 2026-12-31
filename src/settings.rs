@@ -4,7 +4,7 @@
 //! this server-side mod reads raw stored values via `Host::setting(MOD_ID, key)` and parses
 //! them safely with fallback to defaults.
 
-use mod_api::{BuiltSettingSpec, Registrar, ServerHost, SettingSpecBuilder};
+use mod_api::{BuiltSettingSpec, Host, Registrar, ServerHost, SettingSpecBuilder};
 
 /// Mod identifier matching `horizon-mod.toml`.
 pub const MOD_ID: &str = "horizon_qol";
@@ -32,6 +32,10 @@ pub const KEY_ORE_VEINS_INTERTWINE: &str = "ore_veins.intertwine_ores";
 pub const KEY_ORE_VEINS_MAX_Y_DRIFT: &str = "ore_veins.max_y_drift";
 pub const KEY_ORE_VEINS_AIR_EXPOSURE_DISCARD: &str = "ore_veins.air_exposure_discard";
 pub const KEY_ORE_VEINS_MATCH_ORE_SUFFIX: &str = "ore_veins.match_ore_suffix";
+
+pub const KEY_AUTO_SMELT_ENABLED: &str = "auto_smelt.enabled";
+pub const KEY_AUTO_SMELT_AWARD_XP: &str = "auto_smelt.award_xp";
+pub const KEY_AUTO_SMELT_RESPECT_FORTUNE: &str = "auto_smelt.respect_fortune";
 
 pub const SNEAK_MODE_OPTIONS: [&str; 3] = [
     "horizon_qol.setting.tree_felling.sneak_mode.invert",
@@ -62,6 +66,10 @@ pub const DEFAULT_ORE_VEINS_INTERTWINE: bool = true;
 pub const DEFAULT_ORE_VEINS_MAX_Y_DRIFT: f64 = 4.0;
 pub const DEFAULT_ORE_VEINS_AIR_EXPOSURE_DISCARD: f64 = 0.5;
 pub const DEFAULT_ORE_VEINS_MATCH_ORE_SUFFIX: bool = true;
+
+pub const DEFAULT_AUTO_SMELT_ENABLED: bool = true;
+pub const DEFAULT_AUTO_SMELT_AWARD_XP: bool = true;
+pub const DEFAULT_AUTO_SMELT_RESPECT_FORTUNE: bool = true;
 
 /// Controls how Sneak interacts with tree felling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,6 +131,9 @@ pub struct RuntimeSettings {
     pub ore_veins_max_y_drift: i32,
     pub ore_veins_air_exposure_discard: f64,
     pub ore_veins_match_ore_suffix: bool,
+    pub auto_smelt_enabled: bool,
+    pub auto_smelt_award_xp: bool,
+    pub auto_smelt_respect_fortune: bool,
 }
 
 impl Default for RuntimeSettings {
@@ -148,6 +159,9 @@ impl Default for RuntimeSettings {
             ore_veins_max_y_drift: DEFAULT_ORE_VEINS_MAX_Y_DRIFT as i32,
             ore_veins_air_exposure_discard: DEFAULT_ORE_VEINS_AIR_EXPOSURE_DISCARD,
             ore_veins_match_ore_suffix: DEFAULT_ORE_VEINS_MATCH_ORE_SUFFIX,
+            auto_smelt_enabled: DEFAULT_AUTO_SMELT_ENABLED,
+            auto_smelt_award_xp: DEFAULT_AUTO_SMELT_AWARD_XP,
+            auto_smelt_respect_fortune: DEFAULT_AUTO_SMELT_RESPECT_FORTUNE,
         }
     }
 }
@@ -155,28 +169,37 @@ impl Default for RuntimeSettings {
 impl RuntimeSettings {
     /// Reads all mod settings from `host`, falling back to defaults for missing or invalid values.
     pub fn read(host: &dyn ServerHost) -> Self {
+        Self::read_with(|key| host.setting(MOD_ID, key))
+    }
+
+    /// Reads all mod settings from a read-only `Host`, falling back to defaults.
+    #[allow(dead_code)]
+    pub fn read_host(host: &dyn Host) -> Self {
+        Self::read_with(|key| host.setting(MOD_ID, key))
+    }
+
+    fn read_with(get: impl Fn(&str) -> Option<String>) -> Self {
         Self {
             tree_felling_enabled: read_bool(
-                host,
+                &get,
                 KEY_TREE_FELLING_ENABLED,
                 DEFAULT_TREE_FELLING_ENABLED,
             ),
-            sneak_mode: host
-                .setting(MOD_ID, KEY_SNEAK_MODE)
+            sneak_mode: get(KEY_SNEAK_MODE)
                 .and_then(|raw| SneakMode::parse_stored(&raw))
                 .unwrap_or(DEFAULT_SNEAK_MODE),
-            require_axe: read_bool(host, KEY_REQUIRE_AXE, DEFAULT_REQUIRE_AXE),
-            require_leaves: read_bool(host, KEY_REQUIRE_LEAVES, DEFAULT_REQUIRE_LEAVES),
-            max_logs: read_f64_clamped(host, KEY_MAX_LOGS, 8.0, 256.0, DEFAULT_MAX_LOGS).round()
+            require_axe: read_bool(&get, KEY_REQUIRE_AXE, DEFAULT_REQUIRE_AXE),
+            require_leaves: read_bool(&get, KEY_REQUIRE_LEAVES, DEFAULT_REQUIRE_LEAVES),
+            max_logs: read_f64_clamped(&get, KEY_MAX_LOGS, 8.0, 256.0, DEFAULT_MAX_LOGS).round()
                 as usize,
-            merge_drops: read_bool(host, KEY_MERGE_DROPS, DEFAULT_MERGE_DROPS),
+            merge_drops: read_bool(&get, KEY_MERGE_DROPS, DEFAULT_MERGE_DROPS),
             fast_leaf_decay_enabled: read_bool(
-                host,
+                &get,
                 KEY_LEAF_DECAY_ENABLED,
                 DEFAULT_LEAF_DECAY_ENABLED,
             ),
             decay_delay_ticks: read_f64_clamped(
-                host,
+                &get,
                 KEY_DECAY_DELAY_TICKS,
                 2.0,
                 40.0,
@@ -184,50 +207,50 @@ impl RuntimeSettings {
             )
             .round() as i64,
             decay_blocks_per_tick: read_f64_clamped(
-                host,
+                &get,
                 KEY_DECAY_BLOCKS_PER_TICK,
                 1.0,
                 32.0,
                 DEFAULT_DECAY_BLOCKS_PER_TICK,
             )
             .round() as usize,
-            decay_radius: read_f64_clamped(host, KEY_DECAY_RADIUS, 3.0, 12.0, DEFAULT_DECAY_RADIUS)
+            decay_radius: read_f64_clamped(&get, KEY_DECAY_RADIUS, 3.0, 12.0, DEFAULT_DECAY_RADIUS)
                 .round() as i32,
             vein_mining_enabled: read_bool(
-                host,
+                &get,
                 KEY_VEIN_MINING_ENABLED,
                 DEFAULT_VEIN_MINING_ENABLED,
             ),
             vein_mining_merge_drops: read_bool(
-                host,
+                &get,
                 KEY_VEIN_MINING_MERGE_DROPS,
                 DEFAULT_VEIN_MINING_MERGE_DROPS,
             ),
             vein_mining_match_ore_suffix: read_bool(
-                host,
+                &get,
                 KEY_VEIN_MINING_MATCH_ORE_SUFFIX,
                 DEFAULT_VEIN_MINING_MATCH_ORE_SUFFIX,
             ),
-            ore_veins_enabled: read_bool(host, KEY_ORE_VEINS_ENABLED, DEFAULT_ORE_VEINS_ENABLED),
+            ore_veins_enabled: read_bool(&get, KEY_ORE_VEINS_ENABLED, DEFAULT_ORE_VEINS_ENABLED),
             ore_veins_richness: read_f64_clamped(
-                host,
+                &get,
                 KEY_ORE_VEINS_RICHNESS,
                 1.0,
                 3.0,
                 DEFAULT_ORE_VEINS_RICHNESS,
             ),
             ore_veins_thin_blobs: read_bool(
-                host,
+                &get,
                 KEY_ORE_VEINS_THIN_BLOBS,
                 DEFAULT_ORE_VEINS_THIN_BLOBS,
             ),
             ore_veins_intertwine_ores: read_bool(
-                host,
+                &get,
                 KEY_ORE_VEINS_INTERTWINE,
                 DEFAULT_ORE_VEINS_INTERTWINE,
             ),
             ore_veins_max_y_drift: read_f64_clamped(
-                host,
+                &get,
                 KEY_ORE_VEINS_MAX_Y_DRIFT,
                 1.0,
                 12.0,
@@ -235,23 +258,34 @@ impl RuntimeSettings {
             )
             .round() as i32,
             ore_veins_air_exposure_discard: read_f64_clamped(
-                host,
+                &get,
                 KEY_ORE_VEINS_AIR_EXPOSURE_DISCARD,
                 0.0,
                 1.0,
                 DEFAULT_ORE_VEINS_AIR_EXPOSURE_DISCARD,
             ),
             ore_veins_match_ore_suffix: read_bool(
-                host,
+                &get,
                 KEY_ORE_VEINS_MATCH_ORE_SUFFIX,
                 DEFAULT_ORE_VEINS_MATCH_ORE_SUFFIX,
+            ),
+            auto_smelt_enabled: read_bool(&get, KEY_AUTO_SMELT_ENABLED, DEFAULT_AUTO_SMELT_ENABLED),
+            auto_smelt_award_xp: read_bool(
+                &get,
+                KEY_AUTO_SMELT_AWARD_XP,
+                DEFAULT_AUTO_SMELT_AWARD_XP,
+            ),
+            auto_smelt_respect_fortune: read_bool(
+                &get,
+                KEY_AUTO_SMELT_RESPECT_FORTUNE,
+                DEFAULT_AUTO_SMELT_RESPECT_FORTUNE,
             ),
         }
     }
 }
 
-fn read_bool(host: &dyn ServerHost, key: &str, default: bool) -> bool {
-    host.setting(MOD_ID, key)
+fn read_bool(get: &impl Fn(&str) -> Option<String>, key: &str, default: bool) -> bool {
+    get(key)
         .and_then(|raw| match raw.trim() {
             "true" | "1" => Some(true),
             "false" | "0" => Some(false),
@@ -260,8 +294,14 @@ fn read_bool(host: &dyn ServerHost, key: &str, default: bool) -> bool {
         .unwrap_or(default)
 }
 
-fn read_f64_clamped(host: &dyn ServerHost, key: &str, min: f64, max: f64, default: f64) -> f64 {
-    host.setting(MOD_ID, key)
+fn read_f64_clamped(
+    get: &impl Fn(&str) -> Option<String>,
+    key: &str,
+    min: f64,
+    max: f64,
+    default: f64,
+) -> f64 {
+    get(key)
         .and_then(|raw| raw.trim().parse::<f64>().ok())
         .filter(|value| value.is_finite() && *value >= min && *value <= max)
         .unwrap_or(default)
@@ -314,6 +354,11 @@ pub fn build_setting_specs() -> Vec<BuiltSettingSpec> {
         );
         group.toggle("match_ore_suffix", DEFAULT_ORE_VEINS_MATCH_ORE_SUFFIX);
     });
+    builder.group("auto_smelt", |group| {
+        group.toggle("enabled", DEFAULT_AUTO_SMELT_ENABLED);
+        group.toggle("award_xp", DEFAULT_AUTO_SMELT_AWARD_XP);
+        group.toggle("respect_fortune", DEFAULT_AUTO_SMELT_RESPECT_FORTUNE);
+    });
     builder.build()
 }
 
@@ -342,7 +387,7 @@ mod tests {
     #[test]
     fn all_setting_specs_are_valid() {
         let specs = build_setting_specs();
-        assert_eq!(specs.len(), 20);
+        assert_eq!(specs.len(), 23);
         for built in specs {
             built
                 .spec
@@ -389,6 +434,9 @@ mod tests {
         assert_eq!(defaults.ore_veins_max_y_drift, 4);
         assert!((defaults.ore_veins_air_exposure_discard - 0.5).abs() < f64::EPSILON);
         assert!(defaults.ore_veins_match_ore_suffix);
+        assert!(defaults.auto_smelt_enabled);
+        assert!(defaults.auto_smelt_award_xp);
+        assert!(defaults.auto_smelt_respect_fortune);
 
         let specs = build_setting_specs();
         let sneak_spec = specs
