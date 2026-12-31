@@ -119,5 +119,15 @@
   "horizon_qol.setting.pet_protection.protect_all_tamed_pets": "Protect All Tamed Pets",
   "horizon_qol.setting.pet_protection.protect_all_tamed_pets.tooltip": "Block accidental attacks against any player's tamed pets.",
   "horizon_qol.setting.pet_protection.protect_villagers": "Protect Villagers",
-  "horizon_qol.setting.pet_protection.protect_villagers.tooltip": "Block accidental attacks against villagers and wandering traders."
+  "horizon_qol.setting.pet_protection.protect_villagers.tooltip": "Block accidental attacks against villagers and wandering traders.",
+  "horizon_qol.setting.farmland": "Farmland Protection",
+  "horizon_qol.setting.farmland.enabled": "Enable Farmland Protection",
+  "horizon_qol.setting.farmland.enabled.tooltip": "Prevent jumping or falling entities from trampling farmland back into dirt.",
+  "horizon_qol.setting.farmland.mode": "Protection Mode",
+  "horizon_qol.setting.farmland.mode.tooltip": "Choose when players are prevented from trampling farmland.",
+  "horizon_qol.setting.farmland.mode.feather_falling": "Feather Falling Boots",
+  "horizon_qol.setting.farmland.mode.players": "Always Protect Players",
+  "horizon_qol.setting.farmland.mode.always": "Always Protect Everyone",
+  "horizon_qol.setting.farmland.protect_from_mobs": "Protect From Mobs",
+  "horizon_qol.setting.farmland.protect_from_mobs.tooltip": "Stop mobs from trampling farmland even when player mode is Feather Falling or Players."
 }

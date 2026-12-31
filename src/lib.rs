@@ -13,6 +13,7 @@
 
 mod auto_smelt;
 mod death_recovery;
+mod farmland;
 mod grindstone;
 mod leaf_decay;
 mod mob_griefing;
@@ -31,15 +32,17 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use mod_api::{
     self, AttackEntityEvent, BiomeModifierOperation, BiomeSelector, BlockDropsEvent, BlockKey,
-    BlockState, BreakBlockEvent, DimensionKey, EntityMobGriefingEvent, EntityRef, Flow, GameMode,
-    GrindstonePlaceEvent, GrindstoneTakeEvent, Hooks, Host, HostBlockStates, HostSide, Identifier,
-    ItemExpireEvent, ItemKey, ItemStack, LevelHost, LevelLoadEvent, LevelRef, LevelTickPostEvent,
-    LivingDropsEvent, PlayerDiedEvent, PlayerRef, PlayerRespawnedEvent, Registrar,
+    BlockState, BreakBlockEvent, DimensionKey, EntityMobGriefingEvent, EntityRef,
+    FarmlandTrampleEvent, Flow, GameMode, GrindstonePlaceEvent, GrindstoneTakeEvent, Hooks, Host,
+    HostBlockStates, HostSide, Identifier, ItemExpireEvent, ItemKey, ItemStack, LevelHost,
+    LevelLoadEvent, LevelRef, LevelTickPostEvent, LivingDropsEvent, LoopContext, PlayerDiedEvent,
+    PlayerInventoryChangedEvent, PlayerLoggedOutEvent, PlayerRef, PlayerRespawnedEvent, Registrar,
     RegistrationContext, ServerHost, TagsUpdatedEvent, Text,
 };
 
 use crate::auto_smelt::AutoSmeltCache;
 use crate::death_recovery::{apply_to_death_drops, format_death_message};
+use crate::farmland::{FarmlandPolicy, feather_falling_level_from_boots, should_cancel_trample};
 use crate::grindstone::{
     BOOK_ITEM_ID, COMP_ENCHANTMENTS, COMP_STORED_ENCHANTMENTS, ENCHANTED_BOOK_ITEM_ID,
     decrement_book_stack, read_stack_enchantments, split_enchantments,
@@ -77,6 +80,8 @@ struct HorizonQol {
     auto_smelt: AutoSmeltCache,
     cached_settings: RwLock<RuntimeSettings>,
     soulbound_pending: Mutex<HashMap<u128, Vec<ItemStack>>>,
+    player_feather_falling: RwLock<HashMap<u32, u32>>,
+    player_entity_ids: Mutex<HashMap<u128, u32>>,
 }
 
 struct ActiveBulkBreak {
@@ -652,6 +657,69 @@ impl Hooks for HorizonQol {
             target_is_tamed,
             target_owner,
         ) {
+            event.cancelled = true;
+            return Flow::Cancel;
+        }
+        Flow::Continue
+    }
+
+    fn player_inventory_changed(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut PlayerInventoryChangedEvent<'_>,
+    ) {
+        let _ = self.refresh_settings(host);
+        let Some(player) = host.player(event.player) else {
+            return;
+        };
+        let entity_id = EntityRef::from(player).id();
+        let ff_level =
+            feather_falling_level_from_boots(event.stacks.get(36).and_then(|s| s.as_ref()));
+        if let Ok(mut ids) = self.player_entity_ids.lock()
+            && let Some(old_id) = ids.insert(event.player, entity_id)
+            && old_id != entity_id
+            && let Ok(mut map) = self.player_feather_falling.write()
+        {
+            map.remove(&old_id);
+        }
+        if let Ok(mut map) = self.player_feather_falling.write() {
+            map.insert(entity_id, ff_level);
+        }
+    }
+
+    fn player_logged_out(&self, _host: &mut dyn ServerHost, event: &mut PlayerLoggedOutEvent<'_>) {
+        let old_id = self
+            .player_entity_ids
+            .lock()
+            .ok()
+            .and_then(|mut ids| ids.remove(&event.player));
+        if let Some(entity_id) = old_id
+            && let Ok(mut map) = self.player_feather_falling.write()
+        {
+            map.remove(&entity_id);
+        }
+    }
+
+    fn farmland_trample(
+        &self,
+        _context: &dyn LoopContext,
+        event: &mut FarmlandTrampleEvent,
+    ) -> Flow {
+        let settings = self.read_cached_settings();
+        let policy = FarmlandPolicy {
+            enabled: settings.farmland_enabled,
+            mode: settings.farmland_mode,
+            protect_from_mobs: settings.farmland_protect_from_mobs,
+        };
+        if !policy.enabled {
+            return Flow::Continue;
+        }
+        let entity_ff = self
+            .player_feather_falling
+            .read()
+            .ok()
+            .and_then(|map| map.get(&event.entity).copied());
+        if should_cancel_trample(policy, entity_ff) {
             event.cancelled = true;
             return Flow::Cancel;
         }
