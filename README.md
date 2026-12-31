@@ -54,6 +54,8 @@ A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/
 - **Soulbound Enchantment**
   - Data-driven rare enchantment (`horizon_qol:soulbound`, Levels I–III) for durable gear (`#minecraft:enchantable/durability`), mutually exclusive with Curse of Vanishing.
   - Saves Soulbound items on death (`Hooks::living_drops`) and restores them on respawn (`Hooks::player_respawned`), with configurable level decrement (default on) and durability penalty (default `10%`, never breaking items).
+- **Pet & Villager Protection**
+  - Blocks accidental attacks on your tamed pets (optionally all tamed pets), villagers, and wandering traders (`Hooks::attack_entity`). Hold Sneak to intentionally bypass protection.
 - **In-Game Settings**
   - All options are registered under **Options > Mods > Horizon QoL > Config** with English translations in `assets/horizon_qol/lang/en_us.json`.
 

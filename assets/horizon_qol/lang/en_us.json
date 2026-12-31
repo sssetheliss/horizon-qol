@@ -110,5 +110,14 @@
   "horizon_qol.setting.soulbound.decrement_level": "Decrement Level on Death",
   "horizon_qol.setting.soulbound.decrement_level.tooltip": "Reduce Soulbound level by 1 each time an item is saved (removing it at level 0).",
   "horizon_qol.setting.soulbound.durability_penalty_percent": "Durability Penalty (%)",
-  "horizon_qol.setting.soulbound.durability_penalty_percent.tooltip": "Percentage of max durability lost when Soulbound saves an item (never breaks the item)."
+  "horizon_qol.setting.soulbound.durability_penalty_percent.tooltip": "Percentage of max durability lost when Soulbound saves an item (never breaks the item).",
+  "horizon_qol.setting.pet_protection": "Pet & Villager Protection",
+  "horizon_qol.setting.pet_protection.enabled": "Enable Friendly-Fire Protection",
+  "horizon_qol.setting.pet_protection.enabled.tooltip": "Prevent accidental attacks from hurting protected pets and villagers. Hold Sneak to bypass.",
+  "horizon_qol.setting.pet_protection.protect_own_pets": "Protect Own Tamed Pets",
+  "horizon_qol.setting.pet_protection.protect_own_pets.tooltip": "Block accidental attacks against pets you have tamed.",
+  "horizon_qol.setting.pet_protection.protect_all_tamed_pets": "Protect All Tamed Pets",
+  "horizon_qol.setting.pet_protection.protect_all_tamed_pets.tooltip": "Block accidental attacks against any player's tamed pets.",
+  "horizon_qol.setting.pet_protection.protect_villagers": "Protect Villagers",
+  "horizon_qol.setting.pet_protection.protect_villagers.tooltip": "Block accidental attacks against villagers and wandering traders."
 }

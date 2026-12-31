@@ -18,6 +18,7 @@ mod leaf_decay;
 mod mob_griefing;
 mod ore_veins;
 mod ores;
+mod pet_protection;
 mod replant;
 mod settings;
 mod soulbound;
@@ -29,8 +30,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use mod_api::{
-    self, BiomeModifierOperation, BiomeSelector, BlockDropsEvent, BlockKey, BlockState,
-    BreakBlockEvent, DimensionKey, EntityMobGriefingEvent, EntityRef, Flow, GameMode,
+    self, AttackEntityEvent, BiomeModifierOperation, BiomeSelector, BlockDropsEvent, BlockKey,
+    BlockState, BreakBlockEvent, DimensionKey, EntityMobGriefingEvent, EntityRef, Flow, GameMode,
     GrindstonePlaceEvent, GrindstoneTakeEvent, Hooks, Host, HostBlockStates, HostSide, Identifier,
     ItemExpireEvent, ItemKey, ItemStack, LevelHost, LevelLoadEvent, LevelRef, LevelTickPostEvent,
     LivingDropsEvent, PlayerDiedEvent, PlayerRef, PlayerRespawnedEvent, Registrar,
@@ -51,6 +52,7 @@ use crate::ores::{
     TAG_C_ORES, TAG_CUSTOM_ORES, TAG_FORGE_ORES, TAG_ORE_BLACKLIST, VANILLA_ORE_TAGS,
     is_ore_id_fallback, is_pickaxe_item_id, ore_family_from_block_id, ore_family_from_tags,
 };
+use crate::pet_protection::{PetProtectionPolicy, should_cancel_attack};
 use crate::replant::{
     find_base_positions, is_plantable_sapling_id, is_valid_soil_for_sapling,
     sapling_block_id_for_log,
@@ -618,6 +620,42 @@ impl Hooks for HorizonQol {
                 let _ = level.pop_resource(host, pos, stack);
             }
         }
+    }
+
+    fn attack_entity(&self, host: &mut dyn ServerHost, event: &mut AttackEntityEvent<'_>) -> Flow {
+        let settings = self.refresh_settings(host);
+        let policy = PetProtectionPolicy {
+            enabled: settings.pet_protection_enabled,
+            protect_own_pets: settings.pet_protection_own_pets,
+            protect_all_tamed_pets: settings.pet_protection_all_pets,
+            protect_villagers: settings.pet_protection_villagers,
+        };
+        if !policy.enabled || event.entity < 0 {
+            return Flow::Continue;
+        }
+        let Some(attacker) = host.players().acting_player() else {
+            return Flow::Continue;
+        };
+        let attacker_sneaking = attacker.is_secondary_use_active(host) == Some(true);
+        let attacker_uuid = EntityRef::from(attacker).uuid(host);
+        let (target_is_tamed, target_owner) = host
+            .entity(event.entity as u32)
+            .and_then(|ent| host.living(ent))
+            .map(|living| (living.is_tamed(host).unwrap_or(false), living.owner(host)))
+            .unwrap_or((false, None));
+
+        if should_cancel_attack(
+            policy,
+            attacker_uuid,
+            attacker_sneaking,
+            event.kind,
+            target_is_tamed,
+            target_owner,
+        ) {
+            event.cancelled = true;
+            return Flow::Cancel;
+        }
+        Flow::Continue
     }
 
     fn grindstone_place(
