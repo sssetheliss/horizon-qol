@@ -51,6 +51,9 @@ A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/
 - **Grindstone Enchantment Extraction**
   - Place an enchanted item (or multi-enchanted book) in the top Grindstone slot and a plain Book in the bottom slot to extract enchantments onto an Enchanted Book (`Hooks::grindstone_place` / `grindstone_take`).
   - Supports extracting either one enchantment at a time (default) or all eligible enchantments at once, optional source-item consumption, and optional curse extraction; awards `0` XP.
+- **Soulbound Enchantment**
+  - Data-driven rare enchantment (`horizon_qol:soulbound`, Levels I–III) for durable gear (`#minecraft:enchantable/durability`), mutually exclusive with Curse of Vanishing.
+  - Saves Soulbound items on death (`Hooks::living_drops`) and restores them on respawn (`Hooks::player_respawned`), with configurable level decrement (default on) and durability penalty (default `10%`, never breaking items).
 - **In-Game Settings**
   - All options are registered under **Options > Mods > Horizon QoL > Config** with English translations in `assets/horizon_qol/lang/en_us.json`.
 

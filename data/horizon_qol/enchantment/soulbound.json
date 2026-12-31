@@ -1,0 +1,23 @@
+{
+  "description": {
+    "translate": "enchantment.horizon_qol.soulbound",
+    "fallback": "Soulbound"
+  },
+  "supported_items": "#minecraft:enchantable/durability",
+  "exclusive_set": "#horizon_qol:exclusive_set/soulbound",
+  "weight": 2,
+  "max_level": 3,
+  "min_cost": {
+    "base": 15,
+    "per_level_above_first": 12
+  },
+  "max_cost": {
+    "base": 50,
+    "per_level_above_first": 12
+  },
+  "anvil_cost": 6,
+  "slots": [
+    "any"
+  ],
+  "effects": {}
+}
