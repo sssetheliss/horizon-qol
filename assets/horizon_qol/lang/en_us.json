@@ -200,5 +200,16 @@
   "horizon_qol.setting.crop_harvest.hoe_aoe": "Iron+ Hoe 3x3 AoE",
   "horizon_qol.setting.crop_harvest.hoe_aoe.tooltip": "Harvest a 3x3 horizontal area when right-clicking a mature crop with an iron, diamond, netherite, or higher-tier hoe.",
   "horizon_qol.setting.crop_harvest.require_seed_replant": "Require Seed to Replant",
-  "horizon_qol.setting.crop_harvest.require_seed_replant.tooltip": "Deduct 1 matching seed/crop item from drops to replant (skips harvesting if no seed dropped)."
+  "horizon_qol.setting.crop_harvest.require_seed_replant.tooltip": "Deduct 1 matching seed/crop item from drops to replant (skips harvesting if no seed dropped).",
+  "horizon_qol.setting.interactions": "Doors & Click-Through",
+  "horizon_qol.setting.interactions.double_doors": "Sync Double Doors",
+  "horizon_qol.setting.interactions.double_doors.tooltip": "Toggle paired wooden or copper doors together (excludes iron doors). Hold Sneak to toggle just one.",
+  "horizon_qol.setting.interactions.sync_trapdoors": "Sync Adjacent Trapdoors",
+  "horizon_qol.setting.interactions.sync_trapdoors.tooltip": "Toggle connected coplanar trapdoors together (excludes iron trapdoors, bounded to 16).",
+  "horizon_qol.setting.interactions.sync_fence_gates": "Sync Fence Gates",
+  "horizon_qol.setting.interactions.sync_fence_gates.tooltip": "Toggle paired or stacked matching fence gates together (bounded to 16).",
+  "horizon_qol.setting.interactions.click_through_signs": "Click Through Wall Signs & Banners",
+  "horizon_qol.setting.interactions.click_through_signs.tooltip": "Open containers behind wall signs or banners unless sneaking or holding dyes, ink sacs, or honeycomb.",
+  "horizon_qol.setting.interactions.click_through_item_frames": "Click Through Item Frames",
+  "horizon_qol.setting.interactions.click_through_item_frames.tooltip": "Open containers behind filled item frames when right-clicking without sneaking."
 }

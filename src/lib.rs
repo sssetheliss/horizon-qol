@@ -19,6 +19,7 @@ mod death_recovery;
 mod farmland;
 mod grindstone;
 mod hotbar_refill;
+mod interactions;
 mod leaf_decay;
 mod mob_griefing;
 mod ore_veins;
@@ -33,14 +34,14 @@ mod tree;
 mod vein_mining;
 mod xp_mending;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use mod_api::{
     self, AnvilUpdateEvent, AttackEntityEvent, BiomeModifierOperation, BiomeSelector,
     BlockDropsEvent, BlockKey, BlockState, BonemealEvent, BreakBlockEvent, Compound, DimensionKey,
-    EntityMobGriefingEvent, EntityRef, EquipmentSlot, ExperienceOrbMergeEvent,
+    EntityInteractEvent, EntityMobGriefingEvent, EntityRef, EquipmentSlot, ExperienceOrbMergeEvent,
     FarmlandTrampleEvent, Flow, GameMode, GrindstonePlaceEvent, GrindstoneTakeEvent, Hand, Hooks,
     Host, HostBlockStates, HostSide, Identifier, InteractionResult, ItemExpireEvent, ItemKey,
     ItemStack, ItemTossEvent, LevelHost, LevelLoadEvent, LevelRef, LevelTickPostEvent,
@@ -69,6 +70,12 @@ use crate::grindstone::{
 };
 use crate::hotbar_refill::{
     PlayerRefillState, SlotSnapshot, detect_depleted_item, find_refill_slot,
+};
+use crate::interactions::{
+    adjacent_fence_gate_offsets, adjacent_trapdoor_offsets, double_door_partner_offset,
+    extract_filled_item_frame_facing, inverted_open, is_sign_edit_item, is_syncable_door,
+    is_syncable_trapdoor, is_wall_sign_or_banner, item_frame_host_offset, opposite_hinge,
+    same_gate_axis, wall_attached_host_offset,
 };
 use crate::leaf_decay::LevelDecayQueue;
 use crate::mob_griefing::{MobGriefingPolicy, should_prevent_griefing};
@@ -1269,7 +1276,184 @@ impl Hooks for HorizonQol {
                 return Flow::Cancel;
             }
         }
+
+        if !is_sneaking && let Some(clicked_block) = level.block(host, pos) {
+            let block_id = clicked_block.id(host);
+            if settings.click_through_signs
+                && is_wall_sign_or_banner(&block_id)
+                && !event
+                    .click
+                    .stack
+                    .is_some_and(|stack| is_sign_edit_item(&stack.item().id(host)))
+                && let Some(facing) = level.block_property(host, pos, "facing")
+                && let Some(offset) = wall_attached_host_offset(&facing)
+            {
+                let behind = [pos[0] + offset[0], pos[1] + offset[1], pos[2] + offset[2]];
+                if try_open_container_at(host, level, player, behind) {
+                    *event.cancellation_result = InteractionResult::Success;
+                    event.cancelled = true;
+                    return Flow::Cancel;
+                }
+            }
+
+            if settings.double_doors
+                && is_syncable_door(&block_id, is_in_tag(host, clicked_block, "minecraft:doors"))
+                && let Some(facing) = level.block_property(host, pos, "facing")
+                && let Some(hinge) = level.block_property(host, pos, "hinge")
+                && let Some(half) = level.block_property(host, pos, "half")
+                && let Some(open) = level.block_property(host, pos, "open")
+                && let Some(next_open) = inverted_open(&open)
+                && let Some(wanted_hinge) = opposite_hinge(&hinge)
+                && let Some(offset) = double_door_partner_offset(&facing, &hinge)
+            {
+                let partner = [pos[0] + offset[0], pos[1] + offset[1], pos[2] + offset[2]];
+                if level.block(host, partner) == Some(clicked_block)
+                    && level.block_property(host, partner, "facing").as_deref()
+                        == Some(facing.as_str())
+                    && level.block_property(host, partner, "hinge").as_deref() == Some(wanted_hinge)
+                    && level.block_property(host, partner, "half").as_deref() == Some(half.as_str())
+                    && level.block_property(host, partner, "open").as_deref() == Some(open.as_str())
+                {
+                    let dy_other = if half == "lower" { 1 } else { -1 };
+                    let partner_other = [partner[0], partner[1] + dy_other, partner[2]];
+                    for door_pos in [partner, partner_other] {
+                        if level.block(host, door_pos) == Some(clicked_block)
+                            && let Some(state) = level.block_state(host, door_pos)
+                            && let Some(updated) =
+                                with_block_state_property(host, state, "open", next_open)
+                        {
+                            let _ = level.place_block(host, door_pos, updated, true);
+                        }
+                    }
+                }
+                return Flow::Continue;
+            }
+
+            if settings.sync_trapdoors
+                && is_syncable_trapdoor(
+                    &block_id,
+                    is_in_tag(host, clicked_block, "minecraft:trapdoors"),
+                )
+                && let Some(half) = level.block_property(host, pos, "half")
+                && let Some(open) = level.block_property(host, pos, "open")
+                && let Some(next_open) = inverted_open(&open)
+            {
+                const MAX_SYNCED: usize = 16;
+                let mut visited = HashSet::from([pos]);
+                let mut queue = VecDeque::from([pos]);
+                let mut synced = 0usize;
+                while let Some(cur) = queue.pop_front() {
+                    if synced >= MAX_SYNCED {
+                        break;
+                    }
+                    for offset in adjacent_trapdoor_offsets() {
+                        let next = [cur[0] + offset[0], cur[1] + offset[1], cur[2] + offset[2]];
+                        if !visited.insert(next) {
+                            continue;
+                        }
+                        if level.block(host, next) == Some(clicked_block)
+                            && level.block_property(host, next, "half").as_deref()
+                                == Some(half.as_str())
+                            && level.block_property(host, next, "open").as_deref()
+                                == Some(open.as_str())
+                            && let Some(state) = level.block_state(host, next)
+                            && let Some(updated) =
+                                with_block_state_property(host, state, "open", next_open)
+                        {
+                            let _ = level.place_block(host, next, updated, true);
+                            queue.push_back(next);
+                            synced += 1;
+                            if synced >= MAX_SYNCED {
+                                break;
+                            }
+                        }
+                    }
+                }
+                return Flow::Continue;
+            }
+
+            if settings.sync_fence_gates
+                && is_in_tag(host, clicked_block, "minecraft:fence_gates")
+                && let Some(facing) = level.block_property(host, pos, "facing")
+                && let Some(open) = level.block_property(host, pos, "open")
+                && let Some(next_open) = inverted_open(&open)
+                && let Some(offsets) = adjacent_fence_gate_offsets(&facing)
+            {
+                const MAX_SYNCED: usize = 16;
+                let mut visited = HashSet::from([pos]);
+                let mut queue = VecDeque::from([pos]);
+                let mut synced = 0usize;
+                while let Some(cur) = queue.pop_front() {
+                    if synced >= MAX_SYNCED {
+                        break;
+                    }
+                    for offset in offsets {
+                        let next = [cur[0] + offset[0], cur[1] + offset[1], cur[2] + offset[2]];
+                        if !visited.insert(next) {
+                            continue;
+                        }
+                        if level.block(host, next) == Some(clicked_block)
+                            && level
+                                .block_property(host, next, "facing")
+                                .is_some_and(|f| same_gate_axis(&facing, &f))
+                            && level.block_property(host, next, "open").as_deref()
+                                == Some(open.as_str())
+                            && let Some(state) = level.block_state(host, next)
+                            && let Some(updated) =
+                                with_block_state_property(host, state, "open", next_open)
+                        {
+                            let _ = level.place_block(host, next, updated, true);
+                            queue.push_back(next);
+                            synced += 1;
+                            if synced >= MAX_SYNCED {
+                                break;
+                            }
+                        }
+                    }
+                }
+                return Flow::Continue;
+            }
+        }
         Flow::Continue
+    }
+
+    fn entity_interact(
+        &self,
+        side: HostSide,
+        event: &mut EntityInteractEvent<'_>,
+    ) -> Option<InteractionResult> {
+        let HostSide::Server(host) = side else {
+            return None;
+        };
+        if event.hand != Hand::Main
+            || event.entity < 0
+            || !matches!(
+                event.kind,
+                "minecraft:item_frame" | "minecraft:glow_item_frame"
+            )
+        {
+            return None;
+        }
+        let settings = self.refresh_settings(host);
+        if !settings.click_through_item_frames {
+            return None;
+        }
+        let player = host.players().acting_player()?;
+        if player.is_secondary_use_active(host) == Some(true) {
+            return None;
+        }
+        let entity = host.entity(event.entity as u32)?;
+        let level = entity.level(host)?;
+        let pos = entity.block_position(host)?;
+        let nbt = entity.nbt(host)?;
+        let facing = extract_filled_item_frame_facing(&nbt)?;
+        let offset = item_frame_host_offset(facing)?;
+        let behind = [pos[0] + offset[0], pos[1] + offset[1], pos[2] + offset[2]];
+        if try_open_container_at(host, level, player, behind) {
+            Some(InteractionResult::Success)
+        } else {
+            None
+        }
     }
 
     fn sleepers_needed(&self, host: &dyn Host, event: &mut SleepersNeededEvent<'_>) {
@@ -1467,6 +1651,21 @@ impl Hooks for HorizonQol {
             }
         }
     }
+}
+
+fn try_open_container_at(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    player: PlayerRef,
+    pos: [i32; 3],
+) -> bool {
+    if level.block(host, pos).map(|b| b.id(host)).as_deref() == Some("minecraft:ender_chest") {
+        return player.open_ender_chest(host);
+    }
+    if let Some(block_entity) = host.block_entity(level, pos) {
+        return player.open_menu(host, block_entity).unwrap_or(false);
+    }
+    false
 }
 
 fn with_block_state_property(
