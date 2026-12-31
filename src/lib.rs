@@ -17,6 +17,7 @@ mod bonemeal;
 mod death_recovery;
 mod farmland;
 mod grindstone;
+mod hotbar_refill;
 mod leaf_decay;
 mod mob_griefing;
 mod ore_veins;
@@ -41,8 +42,9 @@ use mod_api::{
     EntityMobGriefingEvent, EntityRef, EquipmentSlot, ExperienceOrbMergeEvent,
     FarmlandTrampleEvent, Flow, GameMode, GrindstonePlaceEvent, GrindstoneTakeEvent, Hand, Hooks,
     Host, HostBlockStates, HostSide, Identifier, InteractionResult, ItemExpireEvent, ItemKey,
-    ItemStack, LevelHost, LevelLoadEvent, LevelRef, LevelTickPostEvent, LivingDropsEvent,
-    LoopContext, PhantomSpawnResult, PlayerDiedEvent, PlayerInventoryChangedEvent,
+    ItemStack, ItemTossEvent, LevelHost, LevelLoadEvent, LevelRef, LevelTickPostEvent,
+    LivingDropsEvent, LoopContext, PhantomSpawnResult, PlayerContainerCloseEvent,
+    PlayerContainerOpenEvent, PlayerDestroyItemEvent, PlayerDiedEvent, PlayerInventoryChangedEvent,
     PlayerItemMendEvent, PlayerLoggedOutEvent, PlayerRef, PlayerRespawnedEvent,
     PlayerSpawnPhantomsEvent, Registrar, RegistrationContext, RightClickBlockEvent, ServerHost,
     SleepersNeededEvent, Tag, TagsUpdatedEvent, Text,
@@ -60,6 +62,9 @@ use crate::grindstone::{
     BOOK_ITEM_ID, COMP_ENCHANTMENTS, COMP_STORED_ENCHANTMENTS, ENCHANTED_BOOK_ITEM_ID,
     decrement_book_stack, read_stack_enchantments, split_enchantments,
     write_enchantments_component,
+};
+use crate::hotbar_refill::{
+    PlayerRefillState, SlotSnapshot, detect_depleted_item, find_refill_slot,
 };
 use crate::leaf_decay::LevelDecayQueue;
 use crate::mob_griefing::{MobGriefingPolicy, should_prevent_griefing};
@@ -101,6 +106,8 @@ struct HorizonQol {
     soulbound_pending: Mutex<HashMap<u128, Vec<ItemStack>>>,
     player_feather_falling: RwLock<HashMap<u32, u32>>,
     player_entity_ids: Mutex<HashMap<u128, u32>>,
+    refill_states: Mutex<HashMap<u128, PlayerRefillState>>,
+    refill_busy: AtomicBool,
 }
 
 struct ActiveBulkBreak {
@@ -714,12 +721,97 @@ impl Hooks for HorizonQol {
         Flow::Continue
     }
 
+    fn player_container_open(
+        &self,
+        _host: &mut dyn ServerHost,
+        event: &mut PlayerContainerOpenEvent<'_>,
+    ) {
+        if let Ok(mut states) = self.refill_states.lock() {
+            states.entry(event.player).or_default().container_open = true;
+        }
+    }
+
+    fn player_container_close(
+        &self,
+        _host: &mut dyn ServerHost,
+        event: &mut PlayerContainerCloseEvent<'_>,
+    ) {
+        if let Ok(mut states) = self.refill_states.lock() {
+            states.entry(event.player).or_default().container_open = false;
+        }
+    }
+
+    fn item_toss(&self, host: &mut dyn ServerHost, event: &mut ItemTossEvent) -> Flow {
+        let now_tick = host
+            .player(event.player)
+            .and_then(|p| p.level(host))
+            .and_then(|lvl| lvl.game_time(host))
+            .unwrap_or(0);
+        if let Ok(mut states) = self.refill_states.lock() {
+            states.entry(event.player).or_default().last_toss_tick = Some(now_tick);
+        }
+        Flow::Continue
+    }
+
+    fn player_destroy_item(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut PlayerDestroyItemEvent<'_>,
+    ) {
+        if event.slot != "mainhand" || self.refill_busy.load(Ordering::Relaxed) {
+            return;
+        }
+        let settings = self.refresh_settings(host);
+        if !settings.hotbar_refill_enabled || !settings.hotbar_refill_broken_tools {
+            return;
+        }
+        let Some(player) = host.player(event.player) else {
+            return;
+        };
+        let Some(selected_slot) = player.selected_slot(host) else {
+            return;
+        };
+        if selected_slot >= 9 {
+            return;
+        }
+        let Some(slots) = player.inventory_slots(host) else {
+            return;
+        };
+        let snapshots: Vec<(u32, SlotSnapshot)> = slots
+            .iter()
+            .filter(|(slot, _)| (9..36).contains(slot))
+            .map(|(slot, stack)| {
+                (
+                    *slot,
+                    SlotSnapshot {
+                        item_id: stack.item().id(host),
+                        count: stack.count(),
+                        damage: stack.damage(),
+                        max_damage: host.max_damage(stack.item()).unwrap_or(0),
+                    },
+                )
+            })
+            .collect();
+        let Some(src_slot) = find_refill_slot(&snapshots, event.item, true) else {
+            return;
+        };
+        let Some((_, replacement)) = slots.into_iter().find(|(slot, _)| *slot == src_slot) else {
+            return;
+        };
+        if self.refill_busy.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        let _guard = BusyGuard(&self.refill_busy);
+        let _ = player.set_inventory_slot(host, selected_slot as u32, Some(replacement));
+        let _ = player.set_inventory_slot(host, src_slot, None);
+    }
+
     fn player_inventory_changed(
         &self,
         host: &mut dyn ServerHost,
         event: &mut PlayerInventoryChangedEvent<'_>,
     ) {
-        let _ = self.refresh_settings(host);
+        let settings = self.refresh_settings(host);
         let Some(player) = host.player(event.player) else {
             return;
         };
@@ -736,6 +828,77 @@ impl Hooks for HorizonQol {
         if let Ok(mut map) = self.player_feather_falling.write() {
             map.insert(entity_id, ff_level);
         }
+
+        let selected_slot = player.selected_slot(host);
+        let now_tick = player
+            .level(host)
+            .and_then(|lvl| lvl.game_time(host))
+            .unwrap_or(0);
+        let menu_open = player.container_menu(host).is_some();
+        let mut current_hotbar: [Option<(String, u32)>; 9] = Default::default();
+        for (idx, slot_opt) in event.stacks.iter().take(9).enumerate() {
+            current_hotbar[idx] = slot_opt
+                .as_ref()
+                .filter(|stack| stack.count() > 0)
+                .map(|stack| (stack.item().id(host), stack.count()));
+        }
+        let depleted = if settings.hotbar_refill_enabled
+            && settings.hotbar_refill_blocks_food
+            && !self.refill_busy.load(Ordering::Relaxed)
+            && let Some(sel) = selected_slot
+            && let Ok(mut states) = self.refill_states.lock()
+        {
+            let state = states.entry(event.player).or_default();
+            let found = detect_depleted_item(state, &current_hotbar, sel, now_tick, menu_open);
+            state.last_hotbar = current_hotbar.clone();
+            state.last_selected_slot = Some(sel);
+            found.map(|id| (sel, id))
+        } else {
+            if let Ok(mut states) = self.refill_states.lock() {
+                let state = states.entry(event.player).or_default();
+                state.last_hotbar = current_hotbar;
+                state.last_selected_slot = selected_slot;
+            }
+            None
+        };
+        if let Some((sel, depleted_id)) = depleted {
+            // Skip damageable tools here; broken tools are replaced by player_destroy_item.
+            let snapshots: Vec<(u32, SlotSnapshot)> = event
+                .stacks
+                .iter()
+                .enumerate()
+                .filter(|(idx, _)| (9..36).contains(idx))
+                .filter_map(|(idx, opt)| {
+                    let stack = opt.as_ref()?;
+                    let max_damage = host.max_damage(stack.item()).unwrap_or(0);
+                    if max_damage > 0 {
+                        return None;
+                    }
+                    Some((
+                        idx as u32,
+                        SlotSnapshot {
+                            item_id: stack.item().id(host),
+                            count: stack.count(),
+                            damage: stack.damage(),
+                            max_damage,
+                        },
+                    ))
+                })
+                .collect();
+            if let Some(src_slot) = find_refill_slot(&snapshots, &depleted_id, false)
+                && let Some(Some(replacement)) = event.stacks.get(src_slot as usize)
+                && !self.refill_busy.swap(true, Ordering::Relaxed)
+            {
+                let _guard = BusyGuard(&self.refill_busy);
+                let replacement_clone = replacement.clone();
+                let _ = player.set_inventory_slot(host, sel as u32, Some(replacement_clone));
+                let _ = player.set_inventory_slot(host, src_slot, None);
+                if let Ok(mut states) = self.refill_states.lock() {
+                    let state = states.entry(event.player).or_default();
+                    state.last_hotbar[sel] = Some((depleted_id, replacement.count()));
+                }
+            }
+        }
     }
 
     fn player_logged_out(&self, _host: &mut dyn ServerHost, event: &mut PlayerLoggedOutEvent<'_>) {
@@ -748,6 +911,9 @@ impl Hooks for HorizonQol {
             && let Ok(mut map) = self.player_feather_falling.write()
         {
             map.remove(&entity_id);
+        }
+        if let Ok(mut states) = self.refill_states.lock() {
+            states.remove(&event.player);
         }
     }
 

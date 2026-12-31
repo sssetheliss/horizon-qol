@@ -73,6 +73,8 @@ A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/
 - **Smart Multiplayer Sleep & Phantom Controls**
   - Configurable multiplayer sleep threshold (`percentage`, default `50%`, or `single_player`) via `Hooks::sleepers_needed`.
   - Optional Phantom insomnia control (`vanilla`, `capped` group size `1`–`4`, or `disabled`) via `Hooks::player_spawn_phantoms`.
+- **Auto-Hotbar Refill**
+  - Server-side hotbar refill from main inventory (`9..36`) when placing the last block, eating the last food item, or breaking a tool in the main hand (`Hooks::player_inventory_changed`, `Hooks::player_destroy_item`), suppressed while containers are open or right after tossing items.
 - **In-Game Settings**
   - All options are registered under **Options > Mods > Horizon QoL > Config** with English translations in `assets/horizon_qol/lang/en_us.json`.
 
