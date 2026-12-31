@@ -89,6 +89,11 @@ pub const KEY_ANVIL_MAX_COST: &str = "anvil.max_cost";
 pub const KEY_ANVIL_CHEAP_RENAME: &str = "anvil.cheap_rename";
 pub const KEY_ANVIL_MAX_REPAIR_PENALTY: &str = "anvil.max_repair_penalty";
 
+pub const KEY_SILK_BUDDING_AMETHYST: &str = "silk_extras.budding_amethyst";
+pub const KEY_SILK_REINFORCED_DEEPSLATE: &str = "silk_extras.reinforced_deepslate";
+pub const KEY_SILK_SPAWNER: &str = "silk_extras.spawner";
+pub const KEY_SINGLE_SLAB_ENABLED: &str = "single_slab.enabled";
+
 pub const SNEAK_MODE_OPTIONS: [&str; 3] = [
     "horizon_qol.setting.tree_felling.sneak_mode.invert",
     "horizon_qol.setting.tree_felling.sneak_mode.require",
@@ -188,6 +193,11 @@ pub const DEFAULT_ANVIL_ENABLED: bool = true;
 pub const DEFAULT_ANVIL_MAX_COST: f64 = 39.0;
 pub const DEFAULT_ANVIL_CHEAP_RENAME: bool = true;
 pub const DEFAULT_ANVIL_MAX_REPAIR_PENALTY: f64 = 15.0;
+
+pub const DEFAULT_SILK_BUDDING_AMETHYST: bool = true;
+pub const DEFAULT_SILK_REINFORCED_DEEPSLATE: bool = false;
+pub const DEFAULT_SILK_SPAWNER: bool = false;
+pub const DEFAULT_SINGLE_SLAB_ENABLED: bool = true;
 
 /// Controls how Sneak interacts with tree felling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -291,6 +301,10 @@ pub struct RuntimeSettings {
     pub anvil_max_cost: i32,
     pub anvil_cheap_rename: bool,
     pub anvil_max_repair_penalty: i32,
+    pub silk_budding_amethyst: bool,
+    pub silk_reinforced_deepslate: bool,
+    pub silk_spawner: bool,
+    pub single_slab_enabled: bool,
 }
 
 impl Default for RuntimeSettings {
@@ -358,6 +372,10 @@ impl Default for RuntimeSettings {
             anvil_max_cost: DEFAULT_ANVIL_MAX_COST as i32,
             anvil_cheap_rename: DEFAULT_ANVIL_CHEAP_RENAME,
             anvil_max_repair_penalty: DEFAULT_ANVIL_MAX_REPAIR_PENALTY as i32,
+            silk_budding_amethyst: DEFAULT_SILK_BUDDING_AMETHYST,
+            silk_reinforced_deepslate: DEFAULT_SILK_REINFORCED_DEEPSLATE,
+            silk_spawner: DEFAULT_SILK_SPAWNER,
+            single_slab_enabled: DEFAULT_SINGLE_SLAB_ENABLED,
         }
     }
 }
@@ -644,6 +662,22 @@ impl RuntimeSettings {
                 DEFAULT_ANVIL_MAX_REPAIR_PENALTY,
             )
             .round() as i32,
+            silk_budding_amethyst: read_bool(
+                &get,
+                KEY_SILK_BUDDING_AMETHYST,
+                DEFAULT_SILK_BUDDING_AMETHYST,
+            ),
+            silk_reinforced_deepslate: read_bool(
+                &get,
+                KEY_SILK_REINFORCED_DEEPSLATE,
+                DEFAULT_SILK_REINFORCED_DEEPSLATE,
+            ),
+            silk_spawner: read_bool(&get, KEY_SILK_SPAWNER, DEFAULT_SILK_SPAWNER),
+            single_slab_enabled: read_bool(
+                &get,
+                KEY_SINGLE_SLAB_ENABLED,
+                DEFAULT_SINGLE_SLAB_ENABLED,
+            ),
         }
     }
 }
@@ -816,6 +850,14 @@ pub fn build_setting_specs() -> Vec<BuiltSettingSpec> {
             DEFAULT_ANVIL_MAX_REPAIR_PENALTY,
         );
     });
+    builder.group("silk_extras", |group| {
+        group.toggle("budding_amethyst", DEFAULT_SILK_BUDDING_AMETHYST);
+        group.toggle("reinforced_deepslate", DEFAULT_SILK_REINFORCED_DEEPSLATE);
+        group.toggle("spawner", DEFAULT_SILK_SPAWNER);
+    });
+    builder.group("single_slab", |group| {
+        group.toggle("enabled", DEFAULT_SINGLE_SLAB_ENABLED);
+    });
     builder.build()
 }
 
@@ -844,7 +886,7 @@ mod tests {
     #[test]
     fn all_setting_specs_are_valid() {
         let specs = build_setting_specs();
-        assert_eq!(specs.len(), 62);
+        assert_eq!(specs.len(), 66);
         for built in specs {
             built
                 .spec
@@ -936,6 +978,10 @@ mod tests {
         assert_eq!(defaults.anvil_max_cost, 39);
         assert!(defaults.anvil_cheap_rename);
         assert_eq!(defaults.anvil_max_repair_penalty, 15);
+        assert!(defaults.silk_budding_amethyst);
+        assert!(!defaults.silk_reinforced_deepslate);
+        assert!(!defaults.silk_spawner);
+        assert!(defaults.single_slab_enabled);
 
         let specs = build_setting_specs();
         let sneak_spec = specs

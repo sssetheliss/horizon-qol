@@ -151,5 +151,15 @@
   "horizon_qol.setting.anvil.cheap_rename": "Cheap Item Renames",
   "horizon_qol.setting.anvil.cheap_rename.tooltip": "Pure item renames always cost 1 level and do not increase prior-work penalty.",
   "horizon_qol.setting.anvil.max_repair_penalty": "Max Prior-Work Penalty",
-  "horizon_qol.setting.anvil.max_repair_penalty.tooltip": "Cap the minecraft:repair_cost component written to anvil outputs (0-31)."
+  "horizon_qol.setting.anvil.max_repair_penalty.tooltip": "Cap the minecraft:repair_cost component written to anvil outputs (0-31).",
+  "horizon_qol.setting.silk_extras": "Silk Touch Extras",
+  "horizon_qol.setting.silk_extras.budding_amethyst": "Silk Touch Budding Amethyst",
+  "horizon_qol.setting.silk_extras.budding_amethyst.tooltip": "Allow Silk Touch tools to drop Budding Amethyst blocks.",
+  "horizon_qol.setting.silk_extras.reinforced_deepslate": "Silk Touch Reinforced Deepslate",
+  "horizon_qol.setting.silk_extras.reinforced_deepslate.tooltip": "Allow Silk Touch tools to drop Reinforced Deepslate blocks.",
+  "horizon_qol.setting.silk_extras.spawner": "Silk Touch Spawners",
+  "horizon_qol.setting.silk_extras.spawner.tooltip": "Allow Silk Touch tools to drop Spawners (awards 0 XP to prevent exploits).",
+  "horizon_qol.setting.single_slab": "Single-Slab Breaking",
+  "horizon_qol.setting.single_slab.enabled": "Enable Single-Slab Breaking",
+  "horizon_qol.setting.single_slab.enabled.tooltip": "Break only the aimed top or bottom half of double slabs when not sneaking."
 }
