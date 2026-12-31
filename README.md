@@ -75,6 +75,8 @@ A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/
   - Optional Phantom insomnia control (`vanilla`, `capped` group size `1`–`4`, or `disabled`) via `Hooks::player_spawn_phantoms`.
 - **Auto-Hotbar Refill**
   - Server-side hotbar refill from main inventory (`9..36`) when placing the last block, eating the last food item, or breaking a tool in the main hand (`Hooks::player_inventory_changed`, `Hooks::player_destroy_item`), suppressed while containers are open or right after tossing items.
+- **Right-Click Crop Harvest**
+  - Right-click mature vanilla or modded `age`-based crops to drop loot (preserving Fortune), deduct 1 seed (optional, default on), and replant at `age = 0` (preserving `facing` on cocoa) via `Hooks::right_click_block`. Supports optional 3×3 AoE with iron/diamond/netherite (or modded higher-tier) hoes.
 - **In-Game Settings**
   - All options are registered under **Options > Mods > Horizon QoL > Config** with English translations in `assets/horizon_qol/lang/en_us.json`.
 
