@@ -1,5 +1,6 @@
 {
   "values": [
-    "horizon_qol:vein_mining"
+    "horizon_qol:vein_mining",
+    "horizon_qol:auto_smelt"
   ]
 }

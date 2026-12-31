@@ -46,5 +46,13 @@
   "horizon_qol.setting.ore_veins.air_exposure_discard": "Air Exposure Discard Chance",
   "horizon_qol.setting.ore_veins.air_exposure_discard.tooltip": "Chance to skip placing rare ore vein blocks exposed to air (Ancient Debris is always buried).",
   "horizon_qol.setting.ore_veins.match_ore_suffix": "Match _ore Suffix Fallback",
-  "horizon_qol.setting.ore_veins.match_ore_suffix.tooltip": "Treat modded blocks whose ID ends with _ore as ores even if they are missing from #c:ores."
+  "horizon_qol.setting.ore_veins.match_ore_suffix.tooltip": "Treat modded blocks whose ID ends with _ore as ores even if they are missing from #c:ores.",
+  "enchantment.horizon_qol.auto_smelt": "Auto-Smelt",
+  "horizon_qol.setting.auto_smelt": "Auto-Smelt",
+  "horizon_qol.setting.auto_smelt.enabled": "Enable Auto-Smelt",
+  "horizon_qol.setting.auto_smelt.enabled.tooltip": "Automatically smelt mined block drops using live furnace recipes when using the Auto-Smelt enchantment.",
+  "horizon_qol.setting.auto_smelt.award_xp": "Award Smelting XP",
+  "horizon_qol.setting.auto_smelt.award_xp.tooltip": "Grant smelting recipe XP (including accumulated fractional XP) when Auto-Smelt converts drops.",
+  "horizon_qol.setting.auto_smelt.respect_fortune": "Allow Fortune Synergy",
+  "horizon_qol.setting.auto_smelt.respect_fortune.tooltip": "When enabled, Fortune-multiplied drops are all smelted; when disabled, Fortune tools smelt at most 1 item per drop stack."
 }

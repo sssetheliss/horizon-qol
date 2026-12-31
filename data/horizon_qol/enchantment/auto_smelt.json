@@ -1,0 +1,24 @@
+{
+  "description": {
+    "translate": "enchantment.horizon_qol.auto_smelt",
+    "fallback": "Auto-Smelt"
+  },
+  "supported_items": "#horizon_qol:auto_smelt_tools",
+  "primary_items": "#horizon_qol:auto_smelt_tools",
+  "exclusive_set": "#horizon_qol:exclusive_set/auto_smelt",
+  "weight": 4,
+  "max_level": 1,
+  "min_cost": {
+    "base": 15,
+    "per_level_above_first": 9
+  },
+  "max_cost": {
+    "base": 65,
+    "per_level_above_first": 9
+  },
+  "anvil_cost": 4,
+  "slots": [
+    "mainhand"
+  ],
+  "effects": {}
+}
