@@ -25,6 +25,7 @@ mod pet_protection;
 mod replant;
 mod settings;
 mod silk_and_slabs;
+mod sleep_phantoms;
 mod soulbound;
 mod tree;
 mod vein_mining;
@@ -41,9 +42,10 @@ use mod_api::{
     FarmlandTrampleEvent, Flow, GameMode, GrindstonePlaceEvent, GrindstoneTakeEvent, Hand, Hooks,
     Host, HostBlockStates, HostSide, Identifier, InteractionResult, ItemExpireEvent, ItemKey,
     ItemStack, LevelHost, LevelLoadEvent, LevelRef, LevelTickPostEvent, LivingDropsEvent,
-    LoopContext, PlayerDiedEvent, PlayerInventoryChangedEvent, PlayerItemMendEvent,
-    PlayerLoggedOutEvent, PlayerRef, PlayerRespawnedEvent, Registrar, RegistrationContext,
-    RightClickBlockEvent, ServerHost, Tag, TagsUpdatedEvent, Text,
+    LoopContext, PhantomSpawnResult, PlayerDiedEvent, PlayerInventoryChangedEvent,
+    PlayerItemMendEvent, PlayerLoggedOutEvent, PlayerRef, PlayerRespawnedEvent,
+    PlayerSpawnPhantomsEvent, Registrar, RegistrationContext, RightClickBlockEvent, ServerHost,
+    SleepersNeededEvent, Tag, TagsUpdatedEvent, Text,
 };
 
 use crate::anvil::{COMP_REPAIR_COST, adjust_anvil_cost, cap_repair_cost, is_pure_rename};
@@ -73,6 +75,7 @@ use crate::replant::{
 };
 use crate::settings::RuntimeSettings;
 use crate::silk_and_slabs::{SilkExtrasCache, aimed_slab_half};
+use crate::sleep_phantoms::{compute_sleepers_needed, evaluate_phantom_spawn};
 use crate::soulbound::partition_soulbound_drops;
 use crate::tree::{
     MAX_HEIGHT, MAX_HORIZ_RADIUS, TreeSpecies, block_matches_species, collect_tree_logs,
@@ -1004,6 +1007,32 @@ impl Hooks for HorizonQol {
             return Flow::Cancel;
         }
         Flow::Continue
+    }
+
+    fn sleepers_needed(&self, host: &dyn Host, event: &mut SleepersNeededEvent<'_>) {
+        let settings = RuntimeSettings::read_host(host);
+        if settings.sleep_enabled && event.active > 0 {
+            event.needed = compute_sleepers_needed(
+                event.active,
+                settings.sleep_mode,
+                settings.sleep_percentage,
+            );
+        }
+    }
+
+    fn player_spawn_phantoms(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut PlayerSpawnPhantomsEvent<'_>,
+    ) -> Option<PhantomSpawnResult> {
+        let settings = self.refresh_settings(host);
+        let (result, next_group) = evaluate_phantom_spawn(
+            settings.phantom_mode,
+            settings.phantom_max_group,
+            *event.phantoms,
+        );
+        *event.phantoms = next_group;
+        result
     }
 
     fn grindstone_place(

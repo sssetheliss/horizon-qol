@@ -70,6 +70,9 @@ A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/
   - Clumps merging XP orbs into fewer higher-value orbs to cut farm/mining entity lag (`Hooks::experience_orb_merge`).
   - Sneak + right-click an Enchanting Table with a Glass Bottle to fill a Bottle o' Enchanting (`xp_mending.bottle_xp_cost`, default `11` XP).
   - Configurable Mending repair multiplier (`1.0x`–`3.0x`, default `1.0x`) via `Hooks::player_item_mend`.
+- **Smart Multiplayer Sleep & Phantom Controls**
+  - Configurable multiplayer sleep threshold (`percentage`, default `50%`, or `single_player`) via `Hooks::sleepers_needed`.
+  - Optional Phantom insomnia control (`vanilla`, `capped` group size `1`–`4`, or `disabled`) via `Hooks::player_spawn_phantoms`.
 - **In-Game Settings**
   - All options are registered under **Options > Mods > Horizon QoL > Config** with English translations in `assets/horizon_qol/lang/en_us.json`.
 
