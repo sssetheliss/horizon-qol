@@ -7,6 +7,7 @@
 use mod_api::{BuiltSettingSpec, Host, Registrar, ServerHost, SettingSpecBuilder};
 
 use crate::death_recovery::DropLifetime;
+use crate::farmland::FarmlandMode;
 use crate::grindstone::ExtractMode;
 
 /// Mod identifier matching `horizon-mod.toml`.
@@ -72,6 +73,10 @@ pub const KEY_PET_PROTECTION_OWN_PETS: &str = "pet_protection.protect_own_pets";
 pub const KEY_PET_PROTECTION_ALL_PETS: &str = "pet_protection.protect_all_tamed_pets";
 pub const KEY_PET_PROTECTION_VILLAGERS: &str = "pet_protection.protect_villagers";
 
+pub const KEY_FARMLAND_ENABLED: &str = "farmland.enabled";
+pub const KEY_FARMLAND_MODE: &str = "farmland.mode";
+pub const KEY_FARMLAND_PROTECT_MOBS: &str = "farmland.protect_from_mobs";
+
 pub const SNEAK_MODE_OPTIONS: [&str; 3] = [
     "horizon_qol.setting.tree_felling.sneak_mode.invert",
     "horizon_qol.setting.tree_felling.sneak_mode.require",
@@ -88,6 +93,12 @@ pub const DROP_LIFETIME_OPTIONS: [&str; 4] = [
 pub const EXTRACT_MODE_OPTIONS: [&str; 2] = [
     "horizon_qol.setting.grindstone.extract_mode.first",
     "horizon_qol.setting.grindstone.extract_mode.all",
+];
+
+pub const FARMLAND_MODE_OPTIONS: [&str; 3] = [
+    "horizon_qol.setting.farmland.mode.feather_falling",
+    "horizon_qol.setting.farmland.mode.players",
+    "horizon_qol.setting.farmland.mode.always",
 ];
 
 pub const DEFAULT_TREE_FELLING_ENABLED: bool = true;
@@ -149,6 +160,10 @@ pub const DEFAULT_PET_PROTECTION_ENABLED: bool = true;
 pub const DEFAULT_PET_PROTECTION_OWN_PETS: bool = true;
 pub const DEFAULT_PET_PROTECTION_ALL_PETS: bool = false;
 pub const DEFAULT_PET_PROTECTION_VILLAGERS: bool = true;
+
+pub const DEFAULT_FARMLAND_ENABLED: bool = true;
+pub const DEFAULT_FARMLAND_MODE: FarmlandMode = FarmlandMode::FeatherFalling;
+pub const DEFAULT_FARMLAND_PROTECT_MOBS: bool = true;
 
 /// Controls how Sneak interacts with tree felling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -239,6 +254,9 @@ pub struct RuntimeSettings {
     pub pet_protection_own_pets: bool,
     pub pet_protection_all_pets: bool,
     pub pet_protection_villagers: bool,
+    pub farmland_enabled: bool,
+    pub farmland_mode: FarmlandMode,
+    pub farmland_protect_from_mobs: bool,
 }
 
 impl Default for RuntimeSettings {
@@ -293,6 +311,9 @@ impl Default for RuntimeSettings {
             pet_protection_own_pets: DEFAULT_PET_PROTECTION_OWN_PETS,
             pet_protection_all_pets: DEFAULT_PET_PROTECTION_ALL_PETS,
             pet_protection_villagers: DEFAULT_PET_PROTECTION_VILLAGERS,
+            farmland_enabled: DEFAULT_FARMLAND_ENABLED,
+            farmland_mode: DEFAULT_FARMLAND_MODE,
+            farmland_protect_from_mobs: DEFAULT_FARMLAND_PROTECT_MOBS,
         }
     }
 }
@@ -527,6 +548,15 @@ impl RuntimeSettings {
                 KEY_PET_PROTECTION_VILLAGERS,
                 DEFAULT_PET_PROTECTION_VILLAGERS,
             ),
+            farmland_enabled: read_bool(&get, KEY_FARMLAND_ENABLED, DEFAULT_FARMLAND_ENABLED),
+            farmland_mode: get(KEY_FARMLAND_MODE)
+                .and_then(|raw| FarmlandMode::parse_stored(&raw))
+                .unwrap_or(DEFAULT_FARMLAND_MODE),
+            farmland_protect_from_mobs: read_bool(
+                &get,
+                KEY_FARMLAND_PROTECT_MOBS,
+                DEFAULT_FARMLAND_PROTECT_MOBS,
+            ),
         }
     }
 }
@@ -664,6 +694,15 @@ pub fn build_setting_specs() -> Vec<BuiltSettingSpec> {
         group.toggle("protect_all_tamed_pets", DEFAULT_PET_PROTECTION_ALL_PETS);
         group.toggle("protect_villagers", DEFAULT_PET_PROTECTION_VILLAGERS);
     });
+    builder.group("farmland", |group| {
+        group.toggle("enabled", DEFAULT_FARMLAND_ENABLED);
+        group.choice(
+            "mode",
+            FARMLAND_MODE_OPTIONS,
+            DEFAULT_FARMLAND_MODE as usize,
+        );
+        group.toggle("protect_from_mobs", DEFAULT_FARMLAND_PROTECT_MOBS);
+    });
     builder.build()
 }
 
@@ -692,7 +731,7 @@ mod tests {
     #[test]
     fn all_setting_specs_are_valid() {
         let specs = build_setting_specs();
-        assert_eq!(specs.len(), 49);
+        assert_eq!(specs.len(), 52);
         for built in specs {
             built
                 .spec
@@ -771,6 +810,9 @@ mod tests {
         assert!(defaults.pet_protection_own_pets);
         assert!(!defaults.pet_protection_all_pets);
         assert!(defaults.pet_protection_villagers);
+        assert!(defaults.farmland_enabled);
+        assert_eq!(defaults.farmland_mode, FarmlandMode::FeatherFalling);
+        assert!(defaults.farmland_protect_from_mobs);
 
         let specs = build_setting_specs();
         let sneak_spec = specs

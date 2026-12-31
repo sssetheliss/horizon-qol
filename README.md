@@ -56,6 +56,8 @@ A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/
   - Saves Soulbound items on death (`Hooks::living_drops`) and restores them on respawn (`Hooks::player_respawned`), with configurable level decrement (default on) and durability penalty (default `10%`, never breaking items).
 - **Pet & Villager Protection**
   - Blocks accidental attacks on your tamed pets (optionally all tamed pets), villagers, and wandering traders (`Hooks::attack_entity`). Hold Sneak to intentionally bypass protection.
+- **Farmland Trample Protection**
+  - Prevents trampling farmland back into dirt (`Hooks::farmland_trample`). Defaults to protecting players wearing Feather Falling boots and all mobs, with modes for always protecting players or everyone.
 - **In-Game Settings**
   - All options are registered under **Options > Mods > Horizon QoL > Config** with English translations in `assets/horizon_qol/lang/en_us.json`.
 
