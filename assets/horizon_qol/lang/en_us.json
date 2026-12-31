@@ -170,5 +170,21 @@
   "horizon_qol.setting.xp_mending.bottle_xp_cost": "XP Per Bottle",
   "horizon_qol.setting.xp_mending.bottle_xp_cost.tooltip": "Experience points deducted when bottling a Bottle o' Enchanting (7-30).",
   "horizon_qol.setting.xp_mending.mending_multiplier": "Mending Repair Multiplier",
-  "horizon_qol.setting.xp_mending.mending_multiplier.tooltip": "Scale Mending durability repaired per XP point consumed (1.0x-3.0x)."
+  "horizon_qol.setting.xp_mending.mending_multiplier.tooltip": "Scale Mending durability repaired per XP point consumed (1.0x-3.0x).",
+  "horizon_qol.setting.sleep": "Sleep & Phantoms",
+  "horizon_qol.setting.sleep.enabled": "Enable Smart Sleep",
+  "horizon_qol.setting.sleep.enabled.tooltip": "Override how many players must sleep to skip the night in multiplayer.",
+  "horizon_qol.setting.sleep.mode": "Sleep Mode",
+  "horizon_qol.setting.sleep.mode.tooltip": "Use a percentage of online players or allow a single player to skip the night.",
+  "horizon_qol.setting.sleep.mode.percentage": "Percentage of Players",
+  "horizon_qol.setting.sleep.mode.single_player": "Single Player",
+  "horizon_qol.setting.sleep.percentage": "Required Sleep Percentage",
+  "horizon_qol.setting.sleep.percentage.tooltip": "Percentage of active players required to sleep when using Percentage mode (1-100%).",
+  "horizon_qol.setting.sleep.phantom_mode": "Phantom Spawning",
+  "horizon_qol.setting.sleep.phantom_mode.tooltip": "Keep vanilla Phantoms, cap the max spawn group size, or disable them completely.",
+  "horizon_qol.setting.sleep.phantom_mode.vanilla": "Vanilla",
+  "horizon_qol.setting.sleep.phantom_mode.capped": "Capped Group Size",
+  "horizon_qol.setting.sleep.phantom_mode.disabled": "Disabled",
+  "horizon_qol.setting.sleep.phantom_max_group": "Max Phantom Group Size",
+  "horizon_qol.setting.sleep.phantom_max_group.tooltip": "Maximum Phantoms spawned per attempt in Capped mode (1-4)."
 }

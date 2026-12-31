@@ -9,6 +9,7 @@ use mod_api::{BuiltSettingSpec, Host, Registrar, ServerHost, SettingSpecBuilder}
 use crate::death_recovery::DropLifetime;
 use crate::farmland::FarmlandMode;
 use crate::grindstone::ExtractMode;
+use crate::sleep_phantoms::{PhantomMode, SleepMode};
 
 /// Mod identifier matching `horizon-mod.toml`.
 pub const MOD_ID: &str = "horizon_qol";
@@ -99,6 +100,12 @@ pub const KEY_XP_BOTTLING: &str = "xp_mending.xp_bottling";
 pub const KEY_XP_BOTTLE_COST: &str = "xp_mending.bottle_xp_cost";
 pub const KEY_MENDING_MULTIPLIER: &str = "xp_mending.mending_multiplier";
 
+pub const KEY_SLEEP_ENABLED: &str = "sleep.enabled";
+pub const KEY_SLEEP_MODE: &str = "sleep.mode";
+pub const KEY_SLEEP_PERCENTAGE: &str = "sleep.percentage";
+pub const KEY_PHANTOM_MODE: &str = "sleep.phantom_mode";
+pub const KEY_PHANTOM_MAX_GROUP: &str = "sleep.phantom_max_group";
+
 pub const SNEAK_MODE_OPTIONS: [&str; 3] = [
     "horizon_qol.setting.tree_felling.sneak_mode.invert",
     "horizon_qol.setting.tree_felling.sneak_mode.require",
@@ -121,6 +128,17 @@ pub const FARMLAND_MODE_OPTIONS: [&str; 3] = [
     "horizon_qol.setting.farmland.mode.feather_falling",
     "horizon_qol.setting.farmland.mode.players",
     "horizon_qol.setting.farmland.mode.always",
+];
+
+pub const SLEEP_MODE_OPTIONS: [&str; 2] = [
+    "horizon_qol.setting.sleep.mode.percentage",
+    "horizon_qol.setting.sleep.mode.single_player",
+];
+
+pub const PHANTOM_MODE_OPTIONS: [&str; 3] = [
+    "horizon_qol.setting.sleep.phantom_mode.vanilla",
+    "horizon_qol.setting.sleep.phantom_mode.capped",
+    "horizon_qol.setting.sleep.phantom_mode.disabled",
 ];
 
 pub const DEFAULT_TREE_FELLING_ENABLED: bool = true;
@@ -208,6 +226,12 @@ pub const DEFAULT_XP_CLUMP_ORBS: bool = true;
 pub const DEFAULT_XP_BOTTLING: bool = true;
 pub const DEFAULT_XP_BOTTLE_COST: f64 = 11.0;
 pub const DEFAULT_MENDING_MULTIPLIER: f64 = 1.0;
+
+pub const DEFAULT_SLEEP_ENABLED: bool = true;
+pub const DEFAULT_SLEEP_MODE: SleepMode = SleepMode::Percentage;
+pub const DEFAULT_SLEEP_PERCENTAGE: f64 = 50.0;
+pub const DEFAULT_PHANTOM_MODE: PhantomMode = PhantomMode::Vanilla;
+pub const DEFAULT_PHANTOM_MAX_GROUP: f64 = 2.0;
 
 /// Controls how Sneak interacts with tree felling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -319,6 +343,11 @@ pub struct RuntimeSettings {
     pub xp_bottling: bool,
     pub xp_bottle_cost: i32,
     pub mending_multiplier: f64,
+    pub sleep_enabled: bool,
+    pub sleep_mode: SleepMode,
+    pub sleep_percentage: i32,
+    pub phantom_mode: PhantomMode,
+    pub phantom_max_group: i32,
 }
 
 impl Default for RuntimeSettings {
@@ -394,6 +423,11 @@ impl Default for RuntimeSettings {
             xp_bottling: DEFAULT_XP_BOTTLING,
             xp_bottle_cost: DEFAULT_XP_BOTTLE_COST as i32,
             mending_multiplier: DEFAULT_MENDING_MULTIPLIER,
+            sleep_enabled: DEFAULT_SLEEP_ENABLED,
+            sleep_mode: DEFAULT_SLEEP_MODE,
+            sleep_percentage: DEFAULT_SLEEP_PERCENTAGE as i32,
+            phantom_mode: DEFAULT_PHANTOM_MODE,
+            phantom_max_group: DEFAULT_PHANTOM_MAX_GROUP as i32,
         }
     }
 }
@@ -713,6 +747,29 @@ impl RuntimeSettings {
                 3.0,
                 DEFAULT_MENDING_MULTIPLIER,
             ),
+            sleep_enabled: read_bool(&get, KEY_SLEEP_ENABLED, DEFAULT_SLEEP_ENABLED),
+            sleep_mode: get(KEY_SLEEP_MODE)
+                .and_then(|raw| SleepMode::parse_stored(&raw))
+                .unwrap_or(DEFAULT_SLEEP_MODE),
+            sleep_percentage: read_f64_clamped(
+                &get,
+                KEY_SLEEP_PERCENTAGE,
+                1.0,
+                100.0,
+                DEFAULT_SLEEP_PERCENTAGE,
+            )
+            .round() as i32,
+            phantom_mode: get(KEY_PHANTOM_MODE)
+                .and_then(|raw| PhantomMode::parse_stored(&raw))
+                .unwrap_or(DEFAULT_PHANTOM_MODE),
+            phantom_max_group: read_f64_clamped(
+                &get,
+                KEY_PHANTOM_MAX_GROUP,
+                1.0,
+                4.0,
+                DEFAULT_PHANTOM_MAX_GROUP,
+            )
+            .round() as i32,
         }
     }
 }
@@ -905,6 +962,23 @@ pub fn build_setting_specs() -> Vec<BuiltSettingSpec> {
             DEFAULT_MENDING_MULTIPLIER,
         );
     });
+    builder.group("sleep", |group| {
+        group.toggle("enabled", DEFAULT_SLEEP_ENABLED);
+        group.choice("mode", SLEEP_MODE_OPTIONS, DEFAULT_SLEEP_MODE as usize);
+        group.range("percentage", 1.0, 100.0, 5.0, DEFAULT_SLEEP_PERCENTAGE);
+        group.choice(
+            "phantom_mode",
+            PHANTOM_MODE_OPTIONS,
+            DEFAULT_PHANTOM_MODE as usize,
+        );
+        group.range(
+            "phantom_max_group",
+            1.0,
+            4.0,
+            1.0,
+            DEFAULT_PHANTOM_MAX_GROUP,
+        );
+    });
     builder.build()
 }
 
@@ -933,7 +1007,7 @@ mod tests {
     #[test]
     fn all_setting_specs_are_valid() {
         let specs = build_setting_specs();
-        assert_eq!(specs.len(), 70);
+        assert_eq!(specs.len(), 75);
         for built in specs {
             built
                 .spec
@@ -1033,6 +1107,11 @@ mod tests {
         assert!(defaults.xp_bottling);
         assert_eq!(defaults.xp_bottle_cost, 11);
         assert!((defaults.mending_multiplier - 1.0).abs() < f64::EPSILON);
+        assert!(defaults.sleep_enabled);
+        assert_eq!(defaults.sleep_mode, SleepMode::Percentage);
+        assert_eq!(defaults.sleep_percentage, 50);
+        assert_eq!(defaults.phantom_mode, PhantomMode::Vanilla);
+        assert_eq!(defaults.phantom_max_group, 2);
 
         let specs = build_setting_specs();
         let sneak_spec = specs
