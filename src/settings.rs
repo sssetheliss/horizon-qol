@@ -15,6 +15,11 @@ pub const KEY_REQUIRE_AXE: &str = "tree_felling.require_axe";
 pub const KEY_REQUIRE_LEAVES: &str = "tree_felling.require_leaves";
 pub const KEY_MAX_LOGS: &str = "tree_felling.max_logs";
 pub const KEY_MERGE_DROPS: &str = "tree_felling.merge_drops";
+pub const KEY_MODDED_TREES: &str = "tree_felling.modded_trees";
+
+pub const KEY_SAPLING_REPLANT_ENABLED: &str = "sapling_replant.enabled";
+pub const KEY_SAPLING_REPLANT_ON_FELL: &str = "sapling_replant.on_fell";
+pub const KEY_SAPLING_REPLANT_ON_DESPAWN: &str = "sapling_replant.on_despawn";
 
 pub const KEY_LEAF_DECAY_ENABLED: &str = "leaf_decay.enabled";
 pub const KEY_DECAY_DELAY_TICKS: &str = "leaf_decay.delay_ticks";
@@ -49,6 +54,11 @@ pub const DEFAULT_REQUIRE_AXE: bool = true;
 pub const DEFAULT_REQUIRE_LEAVES: bool = true;
 pub const DEFAULT_MAX_LOGS: f64 = 128.0;
 pub const DEFAULT_MERGE_DROPS: bool = true;
+pub const DEFAULT_MODDED_TREES: bool = true;
+
+pub const DEFAULT_SAPLING_REPLANT_ENABLED: bool = true;
+pub const DEFAULT_SAPLING_REPLANT_ON_FELL: bool = true;
+pub const DEFAULT_SAPLING_REPLANT_ON_DESPAWN: bool = true;
 
 pub const DEFAULT_LEAF_DECAY_ENABLED: bool = true;
 pub const DEFAULT_DECAY_DELAY_TICKS: f64 = 10.0;
@@ -117,6 +127,10 @@ pub struct RuntimeSettings {
     pub require_leaves: bool,
     pub max_logs: usize,
     pub merge_drops: bool,
+    pub modded_trees: bool,
+    pub sapling_replant_enabled: bool,
+    pub sapling_replant_on_fell: bool,
+    pub sapling_replant_on_despawn: bool,
     pub fast_leaf_decay_enabled: bool,
     pub decay_delay_ticks: i64,
     pub decay_blocks_per_tick: usize,
@@ -145,6 +159,10 @@ impl Default for RuntimeSettings {
             require_leaves: DEFAULT_REQUIRE_LEAVES,
             max_logs: DEFAULT_MAX_LOGS as usize,
             merge_drops: DEFAULT_MERGE_DROPS,
+            modded_trees: DEFAULT_MODDED_TREES,
+            sapling_replant_enabled: DEFAULT_SAPLING_REPLANT_ENABLED,
+            sapling_replant_on_fell: DEFAULT_SAPLING_REPLANT_ON_FELL,
+            sapling_replant_on_despawn: DEFAULT_SAPLING_REPLANT_ON_DESPAWN,
             fast_leaf_decay_enabled: DEFAULT_LEAF_DECAY_ENABLED,
             decay_delay_ticks: DEFAULT_DECAY_DELAY_TICKS as i64,
             decay_blocks_per_tick: DEFAULT_DECAY_BLOCKS_PER_TICK as usize,
@@ -193,6 +211,22 @@ impl RuntimeSettings {
             max_logs: read_f64_clamped(&get, KEY_MAX_LOGS, 8.0, 256.0, DEFAULT_MAX_LOGS).round()
                 as usize,
             merge_drops: read_bool(&get, KEY_MERGE_DROPS, DEFAULT_MERGE_DROPS),
+            modded_trees: read_bool(&get, KEY_MODDED_TREES, DEFAULT_MODDED_TREES),
+            sapling_replant_enabled: read_bool(
+                &get,
+                KEY_SAPLING_REPLANT_ENABLED,
+                DEFAULT_SAPLING_REPLANT_ENABLED,
+            ),
+            sapling_replant_on_fell: read_bool(
+                &get,
+                KEY_SAPLING_REPLANT_ON_FELL,
+                DEFAULT_SAPLING_REPLANT_ON_FELL,
+            ),
+            sapling_replant_on_despawn: read_bool(
+                &get,
+                KEY_SAPLING_REPLANT_ON_DESPAWN,
+                DEFAULT_SAPLING_REPLANT_ON_DESPAWN,
+            ),
             fast_leaf_decay_enabled: read_bool(
                 &get,
                 KEY_LEAF_DECAY_ENABLED,
@@ -321,6 +355,12 @@ pub fn build_setting_specs() -> Vec<BuiltSettingSpec> {
         group.toggle("require_leaves", DEFAULT_REQUIRE_LEAVES);
         group.range("max_logs", 8.0, 256.0, 8.0, DEFAULT_MAX_LOGS);
         group.toggle("merge_drops", DEFAULT_MERGE_DROPS);
+        group.toggle("modded_trees", DEFAULT_MODDED_TREES);
+    });
+    builder.group("sapling_replant", |group| {
+        group.toggle("enabled", DEFAULT_SAPLING_REPLANT_ENABLED);
+        group.toggle("on_fell", DEFAULT_SAPLING_REPLANT_ON_FELL);
+        group.toggle("on_despawn", DEFAULT_SAPLING_REPLANT_ON_DESPAWN);
     });
     builder.group("leaf_decay", |group| {
         group.toggle("enabled", DEFAULT_LEAF_DECAY_ENABLED);
@@ -387,7 +427,7 @@ mod tests {
     #[test]
     fn all_setting_specs_are_valid() {
         let specs = build_setting_specs();
-        assert_eq!(specs.len(), 23);
+        assert_eq!(specs.len(), 27);
         for built in specs {
             built
                 .spec
@@ -420,6 +460,10 @@ mod tests {
         assert!(defaults.require_leaves);
         assert_eq!(defaults.max_logs, 128);
         assert!(defaults.merge_drops);
+        assert!(defaults.modded_trees);
+        assert!(defaults.sapling_replant_enabled);
+        assert!(defaults.sapling_replant_on_fell);
+        assert!(defaults.sapling_replant_on_despawn);
         assert!(defaults.fast_leaf_decay_enabled);
         assert_eq!(defaults.decay_delay_ticks, 10);
         assert_eq!(defaults.decay_blocks_per_tick, 6);
