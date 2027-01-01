@@ -2,7 +2,7 @@
 
 A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/horizon) built on `horizon-mod-api`.
 
-> **Pinned Horizon build:** `fbf1ec3`, Minecraft 26.4.1, 2026-12-29 ([SDK release](https://github.com/horizon-rust/horizon/releases/tag/sdk-fbf1ec3bd1fa6b7749fb4e9c66f58f94a2e6c5b6)).
+> **Pinned Horizon build:** `0632bb9`, Minecraft 26.4.1, 2027-01-01 ([SDK release](https://github.com/horizon-rust/horizon/releases/tag/sdk-0632bb989214233e82dcd837950a521c15d97d02)).
 
 ## Features
 
@@ -92,7 +92,7 @@ A native Rust Quality-of-Life mod for [Horizon](https://github.com/horizon-rust/
 2. Install `cargo-horizon-mod` from the pinned Horizon commit:
 
 ```sh
-cargo install --locked --git https://github.com/horizon-rust/horizon --rev fbf1ec3bd1fa6b7749fb4e9c66f58f94a2e6c5b6 cargo-horizon-mod
+cargo install --locked --git https://github.com/horizon-rust/horizon --rev 0632bb989214233e82dcd837950a521c15d97d02 cargo-horizon-mod
 ```
 
 ### Build, test, and check
